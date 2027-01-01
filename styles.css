@@ -744,3 +744,23 @@ a.pill { text-decoration: none; display: inline-flex; align-items: center; }
 .nav::-webkit-scrollbar, .palette-list::-webkit-scrollbar { width: 6px; }
 .nav::-webkit-scrollbar-track, .palette-list::-webkit-scrollbar-track { background: transparent; }
 .nav::-webkit-scrollbar-thumb, .palette-list::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
+
+/* ---- today commitment, sessions, task detail ---- */
+.warn { color: var(--cocoa); }
+.linklike {
+  background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit;
+  text-align: left; cursor: pointer; font-size: 13.5px;
+}
+.linklike:hover { color: var(--birch); text-decoration: underline; }
+.task-line.two { align-items: flex-start; padding-top: 9px; padding-bottom: 9px; flex-wrap: wrap; }
+.commit-row {
+  display: flex; align-items: center; gap: 8px; padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.commit-row:last-of-type { border-bottom: 0; }
+.commit-num {
+  width: 20px; height: 20px; border-radius: 50%; background: var(--cocoa-soft); color: var(--birch);
+  display: grid; place-items: center; font-size: 11px; flex: 0 0 20px;
+}
+.tag.basil { color: var(--basil); }
+.card.sess { border-color: var(--cocoa); box-shadow: 0 0 0 2px var(--cocoa-soft); }
