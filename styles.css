@@ -2091,7 +2091,8 @@ body::before {
 
 /* ---------- motion: views arrive, they do not snap ---------- */
 
-.view.fade { animation: viewIn 0.26s var(--ease) both; }
+/* the animation only ever adds; if it never runs, the view is simply there */
+.view.fade { animation: viewIn 0.26s var(--ease); }
 @keyframes viewIn {
   from { opacity: 0; transform: translateY(10px) scale(0.994); }
   to { opacity: 1; transform: none; }
@@ -2103,7 +2104,7 @@ body::before {
 .view.fade > *:nth-child(4) { animation-delay: 0.11s; }
 .view.fade > *:nth-child(5) { animation-delay: 0.14s; }
 .view.fade > *:nth-child(n+6) { animation-delay: 0.16s; }
-@keyframes blockIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes blockIn { from { transform: translateY(7px); } to { transform: none; } }
 
 .pill, .icon-btn, .tabbar button, .theme-tile { transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s var(--ease), box-shadow 0.15s ease; }
 .pill:active, .icon-btn:active { transform: scale(0.97); }
