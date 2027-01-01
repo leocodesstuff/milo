@@ -1475,3 +1475,260 @@ body.readonly form[data-form] button[type="submit"] {
   [data-theme="tardis"] body.menu-open .scrim { background: rgba(3, 9, 18, 0.64); }
   [data-theme="tardis"] body::before { animation-duration: 200s; }
 }
+
+/* ============================================================
+   icons on the tabs, beside the rows, and the pomodoro
+   ============================================================ */
+
+.pill { display: inline-flex; align-items: center; gap: 6px; }
+.pill > svg { width: 13px; height: 13px; opacity: 0.9; }
+.chip, .tabs button { display: inline-flex; align-items: center; gap: 6px; }
+.chip-ic { display: inline-flex; align-items: center; justify-content: center; }
+.chip .chip-ic svg { width: 13px; height: 13px; opacity: 0.9; }
+.tabs button .chip-ic svg { width: 14px; height: 14px; opacity: 0.85; }
+.row-ic { display: inline-flex; align-items: center; margin-right: 7px; color: var(--muted); vertical-align: -2px; }
+.row-ic svg { width: 14px; height: 14px; }
+.icon-btn svg { width: 15px; height: 15px; }
+
+.nowbar.pomo .now-tag { color: var(--cocoa); }
+#pomoClock {
+  font-family: var(--mono); font-variant-numeric: tabular-nums;
+  min-width: 54px; text-align: center; letter-spacing: 0.02em;
+}
+
+/* ============================================================
+   snicket: the investigation board. aged paper, dark ink, red
+   string, typewriter labels, everything pinned down.
+   ============================================================ */
+
+:root[data-theme="snicket"] {
+  color-scheme: light;
+  --graphite: #e6dbc0;
+  --graphite-2: #ded1b2;
+  --panel: #efe6d1;
+  --panel-2: #f6efdd;
+  --line: rgba(56, 42, 28, 0.20);
+  --line-strong: rgba(56, 42, 28, 0.38);
+  --birch: #2a2018;
+  --muted: #6d5b46;
+  --cocoa: #9c2b23;
+  --cocoa-soft: rgba(156, 43, 35, 0.13);
+  --basil: #4a6150;
+  --basil-soft: rgba(74, 97, 80, 0.13);
+  --danger: #a83a12;
+  --radius: 3px;
+  --glass: rgba(233, 223, 199, 0.93);
+  --font: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+  --mono: "Courier New", Courier, ui-monospace, monospace;
+}
+
+[data-theme="snicket"] body {
+  background:
+    radial-gradient(900px 560px at 78% -14%, rgba(156, 43, 35, 0.07), transparent 62%),
+    radial-gradient(700px 460px at 2% 104%, rgba(74, 54, 32, 0.10), transparent 58%),
+    repeating-linear-gradient(0deg, rgba(74, 54, 32, 0.045) 0 1px, transparent 1px 30px),
+    var(--graphite);
+}
+
+[data-theme="snicket"] .sidebar {
+  background: linear-gradient(180deg, rgba(239, 230, 209, 0.96), rgba(226, 214, 186, 0.86));
+  border-right: 1px solid var(--line-strong);
+}
+[data-theme="snicket"] .topbar {
+  background: linear-gradient(180deg, rgba(233, 223, 199, 0.96), rgba(233, 223, 199, 0.84));
+  border-bottom: 1px solid var(--line-strong);
+}
+
+/* the eye, only in this theme */
+[data-theme="snicket"] .mark {
+  width: 20px; height: 20px;
+  border: 0; border-radius: 0;
+  transform: none;
+  box-shadow: none;
+  background-color: transparent;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M4 32q28-18 56 0-28 18-56 0z' fill='none' stroke='%232a2018' stroke-width='3.6' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='8' fill='%239c2b23'/%3E%3Ccircle cx='32' cy='32' r='3' fill='%232a2018'/%3E%3Cpath d='M14 15l4 6M32 9v8M50 15l-4 6' stroke='%232a2018' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+[data-theme="snicket"] .brand-name {
+  font-family: var(--mono);
+  text-transform: lowercase;
+  letter-spacing: 0.16em;
+  font-size: 15px;
+  color: var(--birch);
+}
+[data-theme="snicket"] .title-wrap h1 {
+  font-family: var(--mono); font-size: 14px; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--birch);
+}
+
+[data-theme="snicket"] .nav button { color: var(--muted); font-family: var(--mono); font-size: 12.5px; letter-spacing: 0.02em; }
+[data-theme="snicket"] .nav button:hover { background: rgba(56, 42, 28, 0.06); color: var(--birch); }
+[data-theme="snicket"] .nav button.active {
+  background: rgba(156, 43, 35, 0.10);
+  color: var(--birch);
+  box-shadow: inset 2px 0 0 var(--cocoa);
+}
+[data-theme="snicket"] .nav .count { font-family: var(--mono); background: rgba(56, 42, 28, 0.08); }
+[data-theme="snicket"] .nav button.active .count { background: rgba(156, 43, 35, 0.18); color: var(--birch); }
+[data-theme="snicket"] .ghost:hover { background: rgba(56, 42, 28, 0.07); color: var(--birch); }
+
+/* a pinned sheet of paper */
+[data-theme="snicket"] .hero {
+  position: relative;
+  background: var(--panel-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  padding: 18px 20px 16px;
+  box-shadow: 0 2px 0 rgba(56, 42, 28, 0.10), 0 10px 24px -20px rgba(56, 42, 28, 0.9);
+  transform: rotate(-0.25deg);
+}
+[data-theme="snicket"] .hero::before {
+  content: "";
+  position: absolute;
+  top: -6px; left: 26px;
+  width: 11px; height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #c8463c, #7d1f19);
+  box-shadow: 0 2px 3px rgba(40, 24, 12, 0.45);
+}
+[data-theme="snicket"] .hero h2 { font-family: var(--mono); font-size: 19px; letter-spacing: -0.01em; }
+[data-theme="snicket"] .hero .daynum { font-family: var(--mono); color: var(--cocoa); opacity: 0.8; }
+
+[data-theme="snicket"] .block { border-top: 1px dashed var(--line-strong); }
+[data-theme="snicket"] .block-head h3 {
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.16em;
+  color: var(--muted);
+}
+[data-theme="snicket"] .block-head h3::before {
+  content: ""; display: inline-block; width: 7px; height: 7px;
+  margin-right: 7px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #c8463c, #7d1f19);
+  vertical-align: 1px;
+}
+[data-theme="snicket"] .section-title { font-family: var(--mono); color: var(--muted); }
+[data-theme="snicket"] .section-title::after { background: linear-gradient(90deg, rgba(156, 43, 35, 0.5), transparent); }
+[data-theme="snicket"] .fold summary::before { color: var(--cocoa); }
+[data-theme="snicket"] .nowbar { border-color: var(--line-strong); background: var(--panel-2); }
+[data-theme="snicket"] .nowbar.running { border-color: var(--cocoa); box-shadow: 0 0 0 2px var(--cocoa-soft); }
+[data-theme="snicket"] .now-tag { font-family: var(--mono); color: var(--cocoa); }
+
+[data-theme="snicket"] .pill {
+  border-color: var(--line-strong);
+  background: rgba(255, 252, 244, 0.55);
+  color: var(--birch);
+  border-radius: 4px;
+}
+[data-theme="snicket"] .pill:hover { background: rgba(255, 252, 244, 0.95); }
+[data-theme="snicket"] .pill.primary {
+  background: linear-gradient(160deg, #a8352c, #7d1f19);
+  border-color: transparent; color: #fdf6e8;
+}
+[data-theme="snicket"] .icon-btn {
+  border-color: var(--line-strong);
+  background: rgba(255, 252, 244, 0.5);
+  color: var(--birch);
+}
+[data-theme="snicket"] .icon-btn:hover { background: rgba(255, 252, 244, 0.95); }
+
+[data-theme="snicket"] .bar { background: rgba(56, 42, 28, 0.12); }
+[data-theme="snicket"] .bar > span { background: linear-gradient(90deg, #7d1f19, #b8402f); }
+[data-theme="snicket"] .bar.basil > span { background: linear-gradient(90deg, #3d5243, #5d7a63); }
+
+[data-theme="snicket"] .check { border-color: var(--line-strong); background: rgba(255, 252, 244, 0.6); }
+[data-theme="snicket"] .check:hover { border-color: var(--cocoa); }
+[data-theme="snicket"] .check.on,
+[data-theme="snicket"] .cell-btn.on {
+  background: var(--cocoa); border-color: var(--cocoa); color: #fdf6e8;
+}
+[data-theme="snicket"] .cell-btn { border-color: var(--line); }
+[data-theme="snicket"] .cell-btn:hover { background: rgba(156, 43, 35, 0.12); }
+
+[data-theme="snicket"] .tag {
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 252, 244, 0.55);
+  color: var(--muted);
+}
+[data-theme="snicket"] .tag.uni { background: rgba(74, 97, 80, 0.12); color: #3f5344; border-color: rgba(74, 97, 80, 0.32); }
+[data-theme="snicket"] .tag.work { background: rgba(156, 43, 35, 0.10); color: #7d1f19; border-color: rgba(156, 43, 35, 0.30); }
+[data-theme="snicket"] .tag.personal,
+[data-theme="snicket"] .tag.low { background: rgba(255, 252, 244, 0.5); color: var(--muted); }
+[data-theme="snicket"] .tag.high { background: rgba(168, 58, 18, 0.14); color: #8a2f10; border-color: rgba(168, 58, 18, 0.34); }
+[data-theme="snicket"] .tag.med { background: rgba(56, 42, 28, 0.07); color: var(--muted); }
+[data-theme="snicket"] .tag.done { background: rgba(74, 97, 80, 0.14); color: #3f5344; }
+
+[data-theme="snicket"] .field {
+  background: rgba(255, 252, 244, 0.85);
+  border-color: var(--line-strong);
+  color: var(--birch);
+  border-radius: 3px;
+}
+[data-theme="snicket"] .field::placeholder { color: rgba(109, 91, 70, 0.75); }
+[data-theme="snicket"] .field:focus {
+  border-color: var(--cocoa);
+  background: #fffdf6;
+  box-shadow: 0 0 0 3px rgba(156, 43, 35, 0.10);
+}
+[data-theme="snicket"] .empty { border-color: var(--line); color: var(--muted); }
+
+[data-theme="snicket"] .cal-grid { background: var(--line-strong); }
+[data-theme="snicket"] .cal-cell { background: rgba(255, 252, 244, 0.5); }
+[data-theme="snicket"] .cal-cell.out { background: rgba(214, 200, 172, 0.55); }
+[data-theme="snicket"] .cal-cell.today .num { background: var(--cocoa); color: #fdf6e8; }
+[data-theme="snicket"] .cal-chip { background: rgba(156, 43, 35, 0.13); color: #7d1f19; }
+[data-theme="snicket"] .cal-chip.uni { background: rgba(74, 97, 80, 0.15); color: #3f5344; }
+
+[data-theme="snicket"] .tabs { background: rgba(255, 252, 244, 0.55); border-color: var(--line-strong); }
+[data-theme="snicket"] .tabs button { font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.04em; }
+[data-theme="snicket"] .tabs button.active { background: rgba(156, 43, 35, 0.14); color: var(--birch); }
+[data-theme="snicket"] .col { background: rgba(255, 252, 244, 0.45); }
+[data-theme="snicket"] .chart .col-bar i { background: linear-gradient(180deg, #a8352c, #6f1c16); }
+[data-theme="snicket"] .chart .col-bar.over i { background: linear-gradient(180deg, #c98a1e, #7a5310); }
+
+[data-theme="snicket"] .palette-box {
+  background: var(--panel-2);
+  border-color: var(--line-strong);
+  box-shadow: 0 30px 70px -40px rgba(40, 26, 12, 0.85);
+}
+[data-theme="snicket"] .overlay { background: rgba(60, 45, 28, 0.45); }
+[data-theme="snicket"] .palette-list button.active,
+[data-theme="snicket"] .palette-list button:hover { background: rgba(156, 43, 35, 0.10); }
+[data-theme="snicket"] .toast {
+  background: var(--panel-2); border-color: var(--line-strong); color: var(--birch);
+  box-shadow: 0 10px 24px -18px rgba(40, 26, 12, 0.9);
+}
+[data-theme="snicket"] .tabbar {
+  background: rgba(233, 223, 199, 0.96);
+  border-top: 1px solid var(--line-strong);
+}
+[data-theme="snicket"] .tabbar button { font-family: var(--mono); font-size: 10px; }
+[data-theme="snicket"] .tabbar button.active { color: var(--birch); }
+[data-theme="snicket"] .tabbar button.active svg { color: var(--cocoa); }
+[data-theme="snicket"] .tabbar .dot { background: var(--cocoa); color: #fdf6e8; }
+
+[data-theme="snicket"] .theme-tile { border-color: var(--line-strong); background: rgba(255, 252, 244, 0.5); }
+[data-theme="snicket"] .theme-tile.on { border-color: var(--cocoa); box-shadow: 0 0 0 2px var(--cocoa-soft); }
+
+[data-theme="snicket"] .tiny,
+[data-theme="snicket"] .section-title,
+[data-theme="snicket"] .stat .label,
+[data-theme="snicket"] .agenda-time,
+[data-theme="snicket"] .cal-dow,
+[data-theme="snicket"] .habit-table th,
+[data-theme="snicket"] .col h5,
+[data-theme="snicket"] .streak,
+[data-theme="snicket"] .spend-row .amt,
+[data-theme="snicket"] kbd { font-family: var(--mono); }
+
+.swatch[data-theme="snicket"] i {
+  background: linear-gradient(135deg, #e7dcc3 0 34%, #9e2b25 34% 67%, #2b2118 67%);
+}
+
+@media (max-width: 760px) {
+  [data-theme="snicket"] .sidebar { background: #efe6d1; }
+  [data-theme="snicket"] body.menu-open .scrim { background: rgba(60, 45, 28, 0.45); }
+  [data-theme="snicket"] .hero { transform: none; }
+}
