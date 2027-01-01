@@ -70,7 +70,7 @@ Five, switched from Settings, Theme. Each is a block of CSS variables plus a han
 - **TARDIS**: deep console blue, roundel walls, two counter-rotating dial rings behind the page. The rings stop for anyone whose system asks for reduced motion.
 - **Snicket**: the only light one. Aged paper, dark ink, red string, typewriter labels, red pins holding the sections down, and the eye in place of the mark.
 
-Adding a theme is one line in `THEMES` in `app.js` (name, status-bar colour, three strip colours) plus its CSS block. The tiles in Settings are generated from that list, so the section grows on its own, and the browser tab icon is drawn from the same three colours, so it follows the theme you pick.
+`diamond` is the default: it is the app icon turned into a theme (the `#191A1C` tile, one white diamond, white and grey only), and it is what a visitor with no saved theme gets. Adding a theme is one line in `THEMES` in `app.js` (name, status-bar colour, three strip colours) plus its CSS block. The tiles in Settings are generated from that list, so the section grows on its own, and the browser tab icon is drawn from the same three colours, so it follows the theme you pick.
 
 The home-screen icon is fixed at install time by the browser. A page cannot change it afterwards, so the one it installs with is the one it keeps.
 
@@ -99,7 +99,7 @@ So: edit a file in the Drive folder, wait up to five minutes, reload the app. An
 | --- | --- |
 | `index.html` | The page. Sets the theme before the first paint so there is no flash. |
 | `app.js` | Everything the app does: reading the Sheet, rendering, the write queue. |
-| `styles.css` | Layout and all five themes. |
+| `styles.css` | Layout and every theme, including `diamond`. |
 | `manifest.json` | Name, icons, colours for the installed app. |
 | `sw.js` | Minimal service worker, network only. |
 | `milo-apps-script.gs` | Lives in the Sheet, not on the site. Reads and writes the tabs, deploys the folder. |
