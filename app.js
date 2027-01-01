@@ -216,6 +216,7 @@ function normalize(d) {
   s.pushed = s.pushed && typeof s.pushed === 'object' ? s.pushed : {};
   s.outbox = Array.isArray(s.outbox) ? s.outbox : [];
   s.scriptUrl = typeof s.scriptUrl === 'string' ? s.scriptUrl : '';
+  s.scriptV = Number(s.scriptV || 0);
   s.sessions = Array.isArray(s.sessions) ? s.sessions : [];
   s.finals = Array.isArray(s.finals) ? s.finals : [];
   s.session = s.session && typeof s.session === 'object' ? s.session : null;
@@ -1113,6 +1114,7 @@ function flushOutbox() {
     })
     .then(function (res) {
       if (!res || typeof res.ok !== 'boolean') throw new Error('bad answer');
+      if (typeof res.v === 'number') { state.scriptV = res.v; writeStore(); }
       var rejected = res.rejected || [];
       if (res.ok !== true && !rejected.length) throw new Error('not accepted');
       /* an older script answers ok:true while applying nothing, so trust the count */
@@ -2147,6 +2149,7 @@ function render_settings() {
         '<h3 style="font-size:15px;margin:20px 0 8px">Sheet</h3>' +
         '<p class="tiny muted">Reading: ' + esc(where) + '</p>' +
         '<p class="tiny muted" style="margin-top:4px">Writing: ' + esc(sync) + '</p>' +
+        '<p class="tiny muted" style="margin-top:4px">Sheet script: ' + esc(scriptVersionLine()) + '</p>' +
         '<div class="row" style="margin-top:12px">' +
           '<button class="pill small" data-action="flush-now">Send now</button>' +
           '<button class="pill small" data-action="sheet-refresh">Re-read the Sheet</button>' +
@@ -2561,3 +2564,15 @@ ACTIONS['review-done'] = function () {
   state.lastReview = todayISO();
   save(); render(); toast('Review logged');
 };
+
+
+/* The page and the Sheet script have to agree. The script answers with its
+   version; when it does not, it is older than the tabs this page writes to and
+   the paste is worth doing. */
+var SCRIPT_WANTED = 2;
+function scriptVersionLine() {
+  if (!state.scriptUrl) return 'no link yet';
+  if (!state.scriptV) return 'not answering with a version, so it is the old one: paste the new script once';
+  if (state.scriptV < SCRIPT_WANTED) return 'v' + state.scriptV + ', this page wants v' + SCRIPT_WANTED + ': paste the new script once';
+  return 'v' + state.scriptV + ' \u00b7 up to date';
+}
