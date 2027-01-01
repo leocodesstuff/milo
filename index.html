@@ -33,29 +33,24 @@
 </head>
 <body>
 <div class="shell">
-
-  <aside class="sidebar" id="sidebar">
-    <div class="brand">
-      <span class="mark" aria-hidden="true"></span>
-      <span class="brand-name">Milo</span>
-    </div>
-    <nav class="nav" id="nav" aria-label="Sections"></nav>
-    <div class="side-foot">
-      <button class="ghost" data-action="open-palette"><span>Quick jump</span><kbd>Ctrl K</kbd></button>
-      <button class="ghost" data-action="export"><span>Export my data</span></button>
-      <label class="ghost file"><span>Load data file</span><input type="file" id="dataFile" accept="application/json,.json"></label>
-      <p class="tiny muted">Saved in this browser and the Sheet.</p>
-    </div>
-  </aside>
-
-  <div class="scrim" id="scrim" data-action="close-menu"></div>
-
   <main class="main">
     <header class="topbar">
-      <button class="icon-btn menu" data-action="toggle-menu" aria-label="Open menu">☰</button>
+      <button class="icon-btn menu" data-action="wheel-open" aria-label="Everything (or right-click anywhere)" title="Everything · right-click anywhere">
+        <span class="menu-glyph" aria-hidden="true"></span>
+      </button>
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <span class="brand-name">Milo</span>
+      </div>
       <div class="title-wrap">
         <h1 id="viewTitle">Overview</h1>
         <p id="viewSub" class="muted"></p>
+      </div>
+      <div class="hud" id="hud">
+        <span class="hud-clock" id="hudClock">--:--<i>:--</i></span>
+        <span class="hud-next quiet" id="hudNext"></span>
+        <span class="hud-focus" id="hudFocus" hidden></span>
+        <span class="hud-sheet" id="sheetStatus" data-action="sheet-refresh" title="Re-read the Sheet">Sheet</span>
       </div>
       <div class="top-actions">
         <button class="icon-btn" data-action="open-palette" title="Quick jump (Ctrl K)" aria-label="Quick jump">⌕</button>
@@ -66,7 +61,15 @@
   </main>
 </div>
 
+<button class="core" data-action="wheel-open" aria-label="Open the wheel" title="Everything · right-click anywhere">
+  <span class="core-mark" aria-hidden="true"></span>
+</button>
+
+<input type="file" id="dataFile" hidden accept="application/json,.json">
+
 <nav class="tabbar" id="tabbar" aria-label="Sections"></nav>
+
+<div class="wheel" id="wheel" hidden></div>
 
 <div class="overlay" id="palette" hidden>
   <div class="palette-box" role="dialog" aria-modal="true" aria-label="Quick jump">
