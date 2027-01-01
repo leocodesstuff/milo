@@ -739,7 +739,7 @@ function applySheetArea(area, rows) {
       else if (k === 'reward') state.reward = v;
       else if (k === 'lastreview' || k === 'last review') state.lastReview = v;
       else if (k === 'theme') {
-        if (/^(graphite|sage|jarvis)$/.test(v.toLowerCase())) applyTheme(v.toLowerCase());
+        if (/^(graphite|sage|jarvis|ultron)$/.test(v.toLowerCase())) applyTheme(v.toLowerCase());
       }
     });
     state.pushed.weeklyBudget = Number(state.weeklyBudget);
@@ -993,7 +993,8 @@ ACTIONS['sheet-refresh'] = function () { loadSheet(); };
 var THEMES = [
   ['graphite', 'Graphite', '#26251f'],
   ['sage', 'Sage', '#24262a'],
-  ['jarvis', 'Jarvis', '#04080b']
+  ['jarvis', 'Jarvis', '#04080b'],
+  ['ultron', 'Ultron', '#0a0507']
 ];
 
 function applyTheme(name) {
