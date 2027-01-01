@@ -739,7 +739,7 @@ function applySheetArea(area, rows) {
       else if (k === 'reward') state.reward = v;
       else if (k === 'lastreview' || k === 'last review') state.lastReview = v;
       else if (k === 'theme') {
-        if (/^(graphite|jarvis)$/.test(v.toLowerCase())) applyTheme(v.toLowerCase());
+        if (/^(graphite|sage|jarvis)$/.test(v.toLowerCase())) applyTheme(v.toLowerCase());
       }
     });
     state.pushed.weeklyBudget = Number(state.weeklyBudget);
@@ -992,6 +992,7 @@ ACTIONS['sheet-refresh'] = function () { loadSheet(); };
 
 var THEMES = [
   ['graphite', 'Graphite', '#26251f'],
+  ['sage', 'Sage', '#24262a'],
   ['jarvis', 'Jarvis', '#04080b']
 ];
 
@@ -1028,7 +1029,8 @@ function buildThemePicker() {
 ACTIONS.theme = function (el) {
   applyTheme(el.getAttribute('data-theme'));
   save();
-  toast('Theme: ' + (el.getAttribute('data-theme') === 'jarvis' ? 'Jarvis' : 'Graphite'));
+  var picked = THEMES.filter(function (t) { return t[0] === el.getAttribute('data-theme'); })[0];
+  toast('Theme: ' + (picked ? picked[1] : 'Graphite'));
 };
 
 /* ---------- write back to the Sheet ----------
