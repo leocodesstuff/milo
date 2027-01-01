@@ -761,7 +761,7 @@ function applySheetArea(area, rows) {
       else if (k === 'reward') state.reward = v;
       else if (k === 'lastreview' || k === 'last review') state.lastReview = v;
       else if (k === 'theme') {
-        if (/^(graphite|sage|jarvis|ultron|tardis|snicket)$/.test(v.toLowerCase())) applyTheme(v.toLowerCase());
+        if (/^(diamond|graphite|sage|jarvis|ultron|tardis|snicket)$/.test(v.toLowerCase())) applyTheme(v.toLowerCase());
       }
     });
     state.pushed.weeklyBudget = Number(state.weeklyBudget);
@@ -770,7 +770,7 @@ function applySheetArea(area, rows) {
       currency: String(state.currency || ''),
       weeklyBudget: String(state.weeklyBudget || 0),
       scriptUrl: String(state.scriptUrl || ''),
-      theme: String(state.theme || 'graphite'),
+      theme: String(state.theme || 'diamond'),
       reward: String(state.reward || '')
     };
     return;
@@ -1033,6 +1033,7 @@ ACTIONS['sheet-refresh'] = function () { loadSheet(); };
 /* ---------- themes ---------- */
 
 var THEMES = [
+  ['diamond', 'Diamond', '#191A1C', '#2B2D31', '#FFFFFF', '#8C9298'],
   ['graphite', 'Graphite', '#26251f', '#efe7d8', '#b0744a', '#86a866'],
   ['sage', 'Sage', '#24262a', '#e7ebe4', '#8fae74', '#24262a'],
   ['jarvis', 'Jarvis', '#04080b', '#04080b', '#35d6ff', '#4ce0c0'],
@@ -1047,9 +1048,10 @@ var THEMES = [
 var VFD_EYE_D = 'M270 593.4C30.7 567.7 -79.7 283.7 79.8 104C149.5 25.4 266.2 -12.5 363 12C364.9 12.5 370.3 13.9 375 15C484.5 42.6 571.4 137.5 590.5 250.4C622.9 442.1 462.2 614.1 270 593.4ZM307.2 529.5C307.3 528.9 304.6 526.9 301.3 525C243.3 491.1 249.1 406.3 312 369.4C362.3 339.8 429.7 361.6 448.7 413.4C454.7 429.7 456 456.4 451.9 475.6C448.6 490.9 448.6 491 450.2 491C456.7 491 488.6 456 505.8 430C541 377 546.8 322.5 520.4 294.1C501.6 273.9 450 265 404 274.1C302.7 294 259.5 346.6 233.1 481.7C228.5 505.7 228 509.1 229 511.1C231.4 515.6 281.8 529.1 300.5 530.3C306.8 530.7 307.1 530.7 307.2 529.5ZM151.5 484.6C149.7 464.6 143.6 421.5 139.6 400C138.8 395.9 137 386.2 135.5 378.5C133 365 130.9 354.9 129 346.5C128.4 344.3 127.1 338.4 125.9 333.5C115 286.5 82.9 200.6 75.3 198.2C72.2 197.3 62.7 224.8 58.1 248C53.6 270.2 53.5 271.2 53.6 299C53.6 326.4 54.1 331.7 58.1 349C71.2 405.3 102.9 457.4 143.4 489.3C151.2 495.3 152.4 494.6 151.5 484.6ZM372.7 479.9C385.2 475.2 390.7 465.3 389.8 448.8C387.7 412.3 333.5 414.9 333.6 451.5C333.7 474.3 351.9 487.6 372.7 479.9ZM170.4 338.2C170.7 336.7 171.6 330.6 172.4 324.5C174.9 306 179.3 286.2 188.6 251C194.3 229.5 207.6 188 214 172C230.8 130 253.5 94.9 285.5 61.4C303.1 42.9 303.2 43.5 281.4 45.5C201.2 52.7 130.4 97.8 89 168C85 174.7 85.1 175.3 91.2 181.9C115.5 208.3 138.9 254.3 160.4 318C164.6 330.3 168 340.5 168 340.7C168 342.4 170 340.3 170.4 338.2ZM279 277.9C359.6 220.1 494.9 206.7 542.2 251.8C550.5 259.7 550.8 258 545 235C536.3 200.5 520.2 166.4 498.6 137.2C491.2 127.1 490.6 126.9 477.6 130.5C394 153.5 316.9 207.4 275.1 272C266 286 266.6 286.8 279 277.9ZM233.5 266.2C293 176.2 377.7 122.1 467.4 117.1C481.1 116.3 481.1 116.2 470.1 105.8C433.9 71.3 383.7 50 328.4 45.5C318.9 44.7 319.2 44.5 310 58.6C277.1 109.2 246 180.8 235 231C234.6 232.9 233.4 237.9 232.5 242C231.5 246.1 230.6 250.6 230.3 252C230.1 253.4 229.2 258 228.4 262.2C226.1 273.8 227.7 275.1 233.5 266.2Z';
 
 function themeIcon(t) {
-  var glyph = t[0] === 'snicket'
-    ? '<g transform="translate(9 9) scale(0.0767)"><path d="' + VFD_EYE_D + '" fill="' + t[5] + '"/></g>'
-    : '<path d="M32 15l17 17-17 17-17-17z" fill="' + t[4] + '"/>';
+  var glyph;
+  if (t[0] === 'snicket') glyph = '<g transform="translate(9 9) scale(0.0767)"><path d="' + VFD_EYE_D + '" fill="' + t[5] + '"/></g>';
+  else if (t[0] === 'diamond') glyph = '<path d="M32 5.5L58.5 32L32 58.5L5.5 32Z" fill="#FFFFFF"/>';
+  else glyph = '<path d="M32 15l17 17-17 17-17-17z" fill="' + t[4] + '"/>';
   return 'data:image/svg+xml,' + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="13" fill="' + t[2] + '"/>' + glyph + '</svg>');
 }
@@ -1182,7 +1184,7 @@ function pendingChanges() {
     currency: String(state.currency || ''),
     weeklyBudget: String(state.weeklyBudget || 0),
     scriptUrl: String(state.scriptUrl || ''),
-    theme: String(state.theme || 'graphite'),
+    theme: String(state.theme || 'diamond'),
     reward: String(state.reward || '')
   };
   var settingsOld = (state.pushed && state.pushed.settings) || null;
@@ -1314,12 +1316,12 @@ function boot() {
   var hashView = (location.hash || '').replace('#', '');
   if (hashView && VIEWS.some(function (v) { return v.id === hashView; })) ui.view = hashView;
   state = normalize(saved || (SHEET_ID ? emptyData() : seedData()));
-  applyTheme(state.theme || 'graphite');
+  applyTheme(state.theme || 'diamond');
   if (!saved) save();
   ui.cal = { y: new Date().getFullYear(), m: new Date().getMonth() };
   ui.day = todayISO();
   render();
-  applyTheme(state.theme || 'graphite');
+  applyTheme(state.theme || 'diamond');
   loadSheet();
 
   fetch('data.json', { cache: 'no-store' })
@@ -2505,7 +2507,7 @@ function render_settings() {
   }).join('');
 
   var tiles = THEMES.map(function (t) {
-    var on = (state.theme || 'graphite') === t[0];
+    var on = (state.theme || 'diamond') === t[0];
     var strip = 'linear-gradient(135deg,' + t[3] + ' 0 34%,' + t[4] + ' 34% 67%,' + t[5] + ' 67%)';
     return '<button type="button" class="theme-tile' + (on ? ' on' : '') + '" data-action="theme" data-theme="' + t[0] +
       '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(t[1]) + '">' +
