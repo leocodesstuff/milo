@@ -25,11 +25,13 @@ The Sheet is shared as "anyone with the link can view". It is never published to
 | Habits | The last seven days as a grid, a weekly count first and the streak second, with allowed misses per week. |
 | Duties | Things that come back around, with a repeat interval and the next date worked out. |
 | Plans | Goals for the week, the month and the year, with milestones. |
-| INTL | The store launch board, plus a what-if calculator for price, cost and batch size. |
+| INTL | Two sub-tabs. Board: the store launch board and a what-if calculator for price, cost and batch size. Media: a post log with views, likes, comments, saves and watch-through per post, and the totals on top. |
 | Finances | Weekly budget, this week's spend, an eight-week chart, spending by category. |
 | Finals | Papers with date, room, topics and the mark still needed. |
 | Review | The Sunday pass: do, push, or kill. |
 | Settings | Name, currency, weekly budget, the Apps Script link, and the theme. |
+
+A pomodoro runs from the bar at the top: 25 minutes of focus, then a 5 minute break, counted per day. It is separate from a work session, and it stays on this device.
 
 On a phone the menu becomes a bottom bar. `Ctrl K` (or `Cmd K`) opens quick jump. Every section has a link too: `#tasks`, `#calendar`, `#finances` and so on.
 
@@ -51,6 +53,7 @@ The Sheet has a tab per section. The page reads each tab as CSV (`export?format=
 | Finances | spending |
 | Sessions | work sessions and their checkpoints |
 | Finals | papers, rooms, topics, marks |
+| Media | the post log: views, likes, comments, saves, watch-through |
 
 Reading is public. Writing is not: the page posts changes to a small Apps Script web app attached to the Sheet, which is the only thing allowed to write. Changes made while the script cannot be reached are queued in the browser and sent when it answers. The Settings screen shows which version of the script is answering.
 
@@ -65,8 +68,11 @@ Five, switched from Settings, Theme. Each is a block of CSS variables plus a han
 - **Jarvis**: near-black glass, ice-blue hairlines, monospace readouts, cyan glow.
 - **Ultron**: the Jarvis machine turned neon red, ember second accent, amber for warnings.
 - **TARDIS**: deep console blue, roundel walls, two counter-rotating dial rings behind the page. The rings stop for anyone whose system asks for reduced motion.
+- **Snicket**: the only light one. Aged paper, dark ink, red string, typewriter labels, red pins holding the sections down, and the eye in place of the mark.
 
-Adding a theme is one line in `THEMES` in `app.js` (name, status-bar colour, three strip colours) plus its CSS block. The tiles in Settings are generated from that list, so the section grows on its own.
+Adding a theme is one line in `THEMES` in `app.js` (name, status-bar colour, three strip colours) plus its CSS block. The tiles in Settings are generated from that list, so the section grows on its own, and the browser tab icon is drawn from the same three colours, so it follows the theme you pick.
+
+The home-screen icon is fixed at install time by the browser. A page cannot change it afterwards, so the one it installs with is the one it keeps.
 
 ## Offline
 
