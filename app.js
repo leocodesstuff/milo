@@ -474,17 +474,19 @@ function mergeData(fileData) {
 
 var SHEET_ID = '1QctS0Ylc5DcIawqDSaWdwfl0P8-udIZ7-2XnkgZsaHQ';
 
+/* name, the area it feeds, and the tab's gid. The gid is fixed for a tab: it
+   only changes if a tab is deleted and made again. */
 var SHEET_TABS = [
-  ['Settings', 'settings'],
-  ['Tasks', 'tasks'],
-  ['Habits', 'habits'],
-  ['Projects', 'projects'],
-  ['Duties', 'duties'],
-  ['Plans', 'plans'],
-  ['INTL', 'intl'],
-  ['Inbox', 'inbox'],
-  ['Calendar', 'events'],
-  ['Finances', 'finances']
+  ['Settings', 'settings', 54632786],
+  ['Tasks', 'tasks', 526345580],
+  ['Habits', 'habits', 331793808],
+  ['Projects', 'projects', 361384912],
+  ['Duties', 'duties', 1602701577],
+  ['Plans', 'plans', 1496497696],
+  ['INTL', 'intl', 1573894507],
+  ['Inbox', 'inbox', 2057398450],
+  ['Calendar', 'events', 1595874584],
+  ['Finances', 'finances', 1277802313]
 ];
 
 var sheetState = { ok: false, at: null, tabs: 0, partial: false, missing: '' };
@@ -812,15 +814,16 @@ function applySheetArea(area, rows) {
   state.pushed[area] = pushedNow;
 }
 
-function sheetURL(tab) {
-  return 'https://docs.google.com/spreadsheets/d/' + SHEET_ID +
-    '/gviz/tq?tqx=out:csv&sheet=' + encodeURIComponent(tab);
+function sheetURL(gid) {
+  /* the export endpoint hands back the tab exactly as it looks: row 1 is the
+     header, and a date column stays a date instead of being retyped by gviz. */
+  return 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/export?format=csv&gid=' + gid;
 }
 
 function loadSheet() {
   sheetStatus('Sheet: reading\u2026');
   var jobs = SHEET_TABS.map(function (t) {
-    return fetch(sheetURL(t[0]), { cache: 'no-store' })
+    return fetch(sheetURL(t[2]), { cache: 'no-store' })
       .then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.text();
@@ -1003,9 +1006,20 @@ function flushOutbox() {
       return r.json();
     })
     .then(function (res) {
-      if (!res || res.ok !== true) throw new Error('not accepted');
+      if (!res || typeof res.ok !== 'boolean') throw new Error('bad answer');
+      var rejected = res.rejected || [];
+      if (res.ok !== true && !rejected.length) throw new Error('not accepted');
+      /* an older script answers ok:true while applying nothing, so trust the count */
+      if (!rejected.length && typeof res.applied === 'number' && res.applied < batch.length) {
+        throw new Error('only ' + res.applied + ' of ' + batch.length + ' applied');
+      }
+      var accepted = [];
+      batch.forEach(function (c, i) { if (rejected.indexOf(i) === -1) accepted.push(c); });
       state.outbox = state.outbox.slice(batch.length);
-      batch.forEach(function (c) {
+      if (rejected.length && window.console) {
+        console.warn('milo: the Sheet refused ' + rejected.length + ' change(s)', res.errors || []);
+      }
+      accepted.forEach(function (c) {
         if (c.op === 'delete') {
           if (state.pushed[c.area]) delete state.pushed[c.area][c.id];
         } else if (c.op === 'setting') {
@@ -1076,6 +1090,14 @@ function boot() {
 }
 
 window.addEventListener('DOMContentLoaded', boot);
+
+window.addEventListener('hashchange', function () {
+  var id = (location.hash || '').replace('#', '');
+  if (!id || id === ui.view) return;
+  if (!VIEWS.some(function (v) { return v.id === id; })) return;
+  ui.view = id;
+  render(true);
+});
 
 /* ================= overview ================= */
 
@@ -1808,7 +1830,7 @@ function render_finances() {
   var chart = weeks.map(function (w) {
     var h = Math.round(w.total / peak * 100);
     return '<div class="col-bar ' + (budget && w.total > budget ? 'over' : '') + '">' +
-      '<i style="height:' + h + '%"></i><span>' + esc(fmtShort(w.start).split(' ')[0]) + '</span></div>';
+      '<i style="height:' + h + '%"></i><span>' + parseISO(w.start).getDate() + '</span></div>';
   }).join('');
 
   var cats = {};
