@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#26251f" id="themeColor">
+<title>Milo</title>
+<link rel="stylesheet" href="styles.css">
+<script>
+  /* paint the saved theme before anything shows, so it does not flash the other one */
+  try {
+    var s = JSON.parse(localStorage.getItem('life-app-v1') || '{}');
+    if (s && s.theme) {
+      document.documentElement.setAttribute('data-theme', s.theme);
+      var tc = document.querySelector('meta[name=theme-color]');
+      if (tc) tc.setAttribute('content', s.theme === 'jarvis' ? '#04080b' : '#26251f');
+    }
+  } catch (e) {}
+</script>
+</head>
+<body>
+<div class="shell">
+
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <span class="brand-name">Milo</span>
+    </div>
+    <nav class="nav" id="nav" aria-label="Sections"></nav>
+    <div class="side-foot">
+      <button class="ghost" data-action="open-palette"><span>Quick jump</span><kbd>Ctrl K</kbd></button>
+      <button class="ghost" data-action="export"><span>Export my data</span></button>
+      <label class="ghost file"><span>Load data file</span><input type="file" id="dataFile" accept="application/json,.json"></label>
+      <p class="tiny muted">Saved in this browser only. Nothing leaves it.</p>
+    </div>
+  </aside>
+
+  <div class="scrim" id="scrim" data-action="close-menu"></div>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn menu" data-action="toggle-menu" aria-label="Open menu">☰</button>
+      <div class="title-wrap">
+        <h1 id="viewTitle">Overview</h1>
+        <p id="viewSub" class="muted"></p>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" data-action="open-palette" title="Quick jump (Ctrl K)" aria-label="Quick jump">⌕</button>
+        <button class="pill primary" data-action="quick-add">+ New</button>
+      </div>
+    </header>
+    <div class="views" id="views"></div>
+  </main>
+</div>
+
+<div class="overlay" id="palette" hidden>
+  <div class="palette-box" role="dialog" aria-modal="true" aria-label="Quick jump">
+    <input id="paletteInput" type="text" placeholder="Jump to a section or type a task…" autocomplete="off" spellcheck="false">
+    <div class="palette-list" id="paletteList"></div>
+    <p class="tiny muted pad">Enter to pick · Esc to close</p>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>

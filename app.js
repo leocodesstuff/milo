@@ -1,0 +1,1643 @@
+/* Milo — core: state, storage, routing, palette, themes */
+'use strict';
+
+var KEY = 'life-app-v1';
+
+var ICONS = {
+  overview: '<rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2.4"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+  tasks: '<path d="M4 7l2.2 2.2L10.5 5"/><path d="M4 17l2.2 2.2L10.5 15"/><path d="M13.5 8h6.5M13.5 18h6.5"/>',
+  projects: '<path d="M3 7.5A2 2 0 015 5.5h3.6l2 2H19a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+  habits: '<path d="M20 12a8 8 0 11-2.7-6"/><path d="M20 3.5V9h-5.5"/>',
+  duties: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.8 1.8"/>',
+  plans: '<path d="M6 3v18"/><path d="M6 4.5h11l-2.2 3.2L17 11H6z"/>',
+  intl: '<path d="M3.5 9.5L12 4l8.5 5.5v9a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/><path d="M9.5 20.5v-7h5v7"/>',
+  finances: '<path d="M4 19.5V5"/><path d="M4 19.5h16"/><path d="M8.5 16v-4M13 16V8M17.5 16v-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>'
+};
+
+var VIEWS = [
+  { id: 'overview', label: 'Overview', sub: 'Everything at a glance' },
+  { id: 'calendar', label: 'Calendar', sub: 'Month grid and day plan' },
+  { id: 'tasks', label: 'Tasks', sub: 'What is left to do' },
+  { id: 'projects', label: 'Projects', sub: 'Bigger things, broken into steps' },
+  { id: 'habits', label: 'Habits', sub: 'Daily streaks' },
+  { id: 'duties', label: 'Duties', sub: 'Repeating obligations' },
+  { id: 'plans', label: 'Plans', sub: 'Goals and milestones' },
+  { id: 'intl', label: 'INTL', sub: 'Store launch board' },
+  { id: 'finances', label: 'Finances', sub: 'Budget and spending' }
+];
+
+/* ---------- date helpers ---------- */
+
+function pad2(n) { return String(n).padStart(2, '0'); }
+function iso(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+function parseISO(s) { var p = String(s).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+function todayISO() { return iso(new Date()); }
+function addDays(isoStr, n) { var d = parseISO(isoStr); d.setDate(d.getDate() + n); return iso(d); }
+function diffDays(a, b) { return Math.round((parseISO(a) - parseISO(b)) / 86400000); }
+function weekStart(isoStr) {
+  var d = parseISO(isoStr);
+  var dow = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() - dow);
+  return iso(d);
+}
+function fmtDay(isoStr) {
+  var d = parseISO(isoStr);
+  return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+}
+function fmtShort(isoStr) {
+  var d = parseISO(isoStr);
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+function money(n, cur) {
+  var v = Math.round((Number(n) || 0) * 100) / 100;
+  return v.toLocaleString(undefined, { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' ' + (cur || state.currency || 'EGP');
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function uid(p) { return (p || 'id') + '-' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3); }
+function icon(name) {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[name] || '') + '</svg>';
+}
+
+/* ---------- sample data ---------- */
+
+function seedData() {
+  var t = todayISO();
+  return {
+    meta: { version: 1, updated: t, note: 'Sample rows. Delete them from inside the app and add your own.' },
+    name: 'there',
+    currency: 'EGP',
+    weeklyBudget: 1500,
+    events: [
+      { id: 'e1', date: t, start: '09:30', end: '12:30', title: 'Final exam (sample)', area: 'uni' },
+      { id: 'e2', date: t, start: '14:00', end: '15:30', title: 'Study block: weakest subject', area: 'uni' },
+      { id: 'e3', date: addDays(t, 1), start: '11:00', end: '12:00', title: 'Call with supplier', area: 'work' },
+      { id: 'e4', date: addDays(t, 3), start: '18:00', end: '19:00', title: 'Gym', area: 'personal' }
+    ],
+    tasks: [
+      { id: 't1', title: 'Revise chapter 4', area: 'uni', due: t, priority: 'high', done: false, project: '' },
+      { id: 't2', title: 'Send drop 001 sample photos', area: 'work', due: addDays(t, 2), priority: 'med', done: false, project: 'p1' },
+      { id: 't3', title: 'Top up scooter charge', area: 'personal', due: t, priority: 'low', done: false, project: '' },
+      { id: 't4', title: 'Back up laptop', area: 'personal', due: '', priority: 'low', done: true, project: '' }
+    ],
+    projects: [
+      {
+        id: 'p1', name: 'Store launch', area: 'work', status: 'active', due: addDays(t, 30),
+        steps: [
+          { t: 'Order samples', done: true },
+          { t: 'Lock the print-ready artwork', done: false },
+          { t: 'Build the product pages', done: false },
+          { t: 'Soft launch to 10 people', done: false }
+        ]
+      },
+      {
+        id: 'p2', name: 'Portfolio site', area: 'personal', status: 'active', due: addDays(t, 45),
+        steps: [
+          { t: 'Pick three projects to show', done: true },
+          { t: 'Write the about section', done: false },
+          { t: 'Deploy', done: false }
+        ]
+      }
+    ],
+    habits: [
+      { id: 'h1', name: 'Read 20 pages', target: 7, log: {} },
+      { id: 'h2', name: 'Japanese 15 min', target: 6, log: {} },
+      { id: 'h3', name: 'Walk', target: 5, log: {} }
+    ],
+    duties: [
+      { id: 'd1', name: 'Change bedsheets', every: 7, last: addDays(t, -4) },
+      { id: 'd2', name: 'Laundry', every: 5, last: addDays(t, -2) },
+      { id: 'd3', name: 'Back up phone photos', every: 14, last: addDays(t, -9) }
+    ],
+    plans: [
+      {
+        id: 'g3', title: 'Clear this week', horizon: 'week',
+        items: [
+          { t: 'Plan the weekend', done: false },
+          { t: 'Budget check', done: true },
+          { t: 'One deep work block a day', done: false }
+        ]
+      },
+      {
+        id: 'g1', title: 'Get through finals with a real study system', horizon: 'month',
+        items: [
+          { t: 'One topic per study block', done: true },
+          { t: 'Practice paper at the end of each subject', done: false },
+          { t: 'Sleep before midnight on exam nights', done: false }
+        ]
+      },
+      {
+        id: 'g2', title: 'Launch the store', horizon: 'year',
+        items: [
+          { t: 'Samples in hand', done: false },
+          { t: 'First ten orders shipped', done: false }
+        ]
+      }
+    ],
+    intl: [
+      { id: 'i1', title: 'Finalise 8 Italy designs', stage: 'doing', owner: 'me', note: 'Artwork is the bottleneck' },
+      { id: 'i2', title: 'Order 3 samples', stage: 'todo', owner: 'me', note: '' },
+      { id: 'i3', title: 'Price check: 1,600 EGP per piece', stage: 'done', owner: 'me', note: '' },
+      { id: 'i4', title: 'Pick a print supplier', stage: 'todo', owner: 'me', note: 'Ask for a woven label quote' }
+    ],
+    finances: {
+      weeklyBudget: 1500,
+      entries: [
+        { id: 'f1', date: addDays(t, -1), label: 'Groceries', amount: 240, category: 'food', kind: 'spend' },
+        { id: 'f2', date: addDays(t, -2), label: 'Scooter charge', amount: 60, category: 'transport', kind: 'spend' },
+        { id: 'f3', date: addDays(t, -3), label: 'Coffee', amount: 85, category: 'food', kind: 'spend' },
+        { id: 'f4', date: addDays(t, -9), label: 'Printing', amount: 120, category: 'uni', kind: 'spend' }
+      ]
+    }
+  };
+}
+
+/* ---------- state ---------- */
+
+var state = null;
+var ui = {
+  view: 'overview',
+  cal: null,
+  day: null,
+  taskFilter: 'open',
+  planHorizon: 'week',
+  paletteIndex: 0
+};
+
+function readStore() {
+  try {
+    var raw = localStorage.getItem(KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+function writeStore() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* private mode */ }
+}
+function normalize(d) {
+  var s = d || {};
+  s.meta = s.meta || { version: 1 };
+  s.events = Array.isArray(s.events) ? s.events : [];
+  s.tasks = Array.isArray(s.tasks) ? s.tasks : [];
+  s.projects = Array.isArray(s.projects) ? s.projects : [];
+  s.habits = Array.isArray(s.habits) ? s.habits : [];
+  s.duties = Array.isArray(s.duties) ? s.duties : [];
+  s.plans = Array.isArray(s.plans) ? s.plans : [];
+  s.intl = Array.isArray(s.intl) ? s.intl : [];
+  s.finances = s.finances && typeof s.finances === 'object' ? s.finances : { weeklyBudget: 0, entries: [] };
+  s.finances.entries = Array.isArray(s.finances.entries) ? s.finances.entries : [];
+  s.weeklyBudget = Number(s.weeklyBudget || s.finances.weeklyBudget || 0);
+  s.currency = s.currency || 'EGP';
+  s.name = s.name || 'there';
+  s.sheetSeen = s.sheetSeen && typeof s.sheetSeen === 'object' ? s.sheetSeen : {};
+  return s;
+}
+
+function save() { writeStore(); }
+
+/* ---------- rendering ---------- */
+
+function render(animate) {
+  var v = VIEWS.filter(function (x) { return x.id === ui.view; })[0] || VIEWS[0];
+  document.getElementById('viewTitle').textContent = v.label;
+  document.getElementById('viewSub').textContent = v.sub;
+  buildNav();
+  var host = document.getElementById('views');
+  var fn = window['render_' + v.id];
+  host.innerHTML = '<section class="view' + (animate ? ' fade' : '') + '">' + (fn ? fn() : '<p class="muted">Missing view</p>') + '</section>';
+  document.body.classList.remove('menu-open');
+  var af = host.querySelector('[data-autofocus]');
+  if (af) af.focus();
+}
+
+function buildNav() {
+  var nav = document.getElementById('nav');
+  var today = todayISO();
+  var open = state.tasks.filter(function (t) { return !t.done; }).length;
+  var todayCount = state.events.filter(function (e) { return e.date === today; }).length;
+  var counts = { tasks: open, calendar: todayCount };
+  nav.innerHTML = VIEWS.map(function (v) {
+    var c = counts[v.id];
+    return '<button data-action="nav" data-view="' + v.id + '" class="' + (v.id === ui.view ? 'active' : '') + '">' +
+      icon(v.id) + '<span>' + esc(v.label) + '</span>' +
+      (c ? '<span class="count">' + c + '</span>' : '') + '</button>';
+  }).join('');
+}
+
+function toast(msg) {
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function () { el.hidden = true; }, 2200);
+}
+
+/* ---------- action dispatch ---------- */
+
+var ACTIONS = {};
+
+function setView(id) {
+  ui.view = id;
+  if (location.hash.slice(1) !== id) {
+    try { history.replaceState(null, '', '#' + id); } catch (e) { location.hash = id; }
+  }
+  render(true);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+ACTIONS.nav = function (el) { setView(el.dataset.view); };
+ACTIONS['toggle-menu'] = function () { document.body.classList.toggle('menu-open'); };
+ACTIONS['close-menu'] = function () { document.body.classList.remove('menu-open'); };
+ACTIONS.export = function () {
+  var blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'milo-data-' + todayISO() + '.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  toast('Exported your data as a file');
+};
+ACTIONS['quick-add'] = function () { openPalette(true); };
+ACTIONS['open-palette'] = function () { openPalette(false); };
+
+document.addEventListener('click', function (e) {
+  var el = e.target.closest('[data-action]');
+  if (!el) return;
+  var a = el.dataset.action;
+  if (ACTIONS[a]) { e.preventDefault(); ACTIONS[a](el, e); }
+});
+
+document.addEventListener('submit', function (e) {
+  var f = e.target.closest('form[data-form]');
+  if (!f) return;
+  e.preventDefault();
+  var fn = FORMS[f.dataset.form];
+  if (fn) fn(f);
+});
+
+document.addEventListener('change', function (e) {
+  var el = e.target.closest('[data-change]');
+  if (!el) return;
+  var fn = CHANGES[el.dataset.change];
+  if (fn) fn(el);
+});
+
+var FORMS = {};
+var CHANGES = {};
+
+/* ---------- command palette ---------- */
+
+function paletteItems(q) {
+  var items = VIEWS.map(function (v) {
+    return { label: v.label, kind: 'Go to', run: function () { setView(v.id); } };
+  });
+  items.push({ label: 'Add a task', kind: 'New', run: function () { ui.view = 'tasks'; render(); var i = document.getElementById('taskTitle'); if (i) i.focus(); } });
+  items.push({ label: 'Add a calendar event', kind: 'New', run: function () { ui.view = 'calendar'; ui.day = todayISO(); render(); var i = document.getElementById('evTitle'); if (i) i.focus(); } });
+  items.push({ label: 'Add an expense', kind: 'New', run: function () { ui.view = 'finances'; render(); var i = document.getElementById('expLabel'); if (i) i.focus(); } });
+  items.push({ label: 'Export my data', kind: 'Data', run: function () { ACTIONS.export(); } });
+  var query = (q || '').trim();
+  if (query) {
+    items.unshift({
+      label: 'Add task: ' + query, kind: 'Enter', run: function () {
+        state.tasks.unshift({ id: uid('t'), title: query, area: 'personal', due: todayISO(), priority: 'med', done: false, project: '' });
+        save(); ui.view = 'tasks'; render(); toast('Task added');
+      }
+    });
+    var lower = query.toLowerCase();
+    items = items.filter(function (it, i) {
+      return i === 0 || it.label.toLowerCase().indexOf(lower) !== -1;
+    });
+  }
+  return items;
+}
+
+function openPalette(prefill) {
+  var ov = document.getElementById('palette');
+  var input = document.getElementById('paletteInput');
+  ov.hidden = false;
+  input.value = prefill ? '' : '';
+  ui.paletteIndex = 0;
+  drawPalette('');
+  input.focus();
+}
+
+function closePalette() {
+  document.getElementById('palette').hidden = true;
+}
+
+function drawPalette(q) {
+  var items = paletteItems(q);
+  ui.paletteIndex = Math.min(ui.paletteIndex, items.length - 1);
+  if (ui.paletteIndex < 0) ui.paletteIndex = 0;
+  document.getElementById('paletteList').innerHTML = items.map(function (it, i) {
+    return '<button data-pal="' + i + '" class="' + (i === ui.paletteIndex ? 'active' : '') + '">' +
+      '<span>' + esc(it.label) + '</span><span class="kind">' + esc(it.kind) + '</span></button>';
+  }).join('') || '<p class="pad muted small">Nothing matches.</p>';
+  ui.paletteItems = items;
+}
+
+document.getElementById('paletteInput').addEventListener('input', function (e) {
+  ui.paletteIndex = 0;
+  drawPalette(e.target.value);
+});
+
+document.getElementById('paletteInput').addEventListener('keydown', function (e) {
+  var items = ui.paletteItems || [];
+  if (e.key === 'ArrowDown') { e.preventDefault(); ui.paletteIndex = Math.min(ui.paletteIndex + 1, items.length - 1); drawPalette(e.target.value); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); ui.paletteIndex = Math.max(ui.paletteIndex - 1, 0); drawPalette(e.target.value); }
+  else if (e.key === 'Enter') {
+    e.preventDefault();
+    var it = items[ui.paletteIndex];
+    if (it) { closePalette(); it.run(); }
+  } else if (e.key === 'Escape') { closePalette(); }
+});
+
+document.getElementById('paletteList').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-pal]');
+  if (!b) return;
+  var it = (ui.paletteItems || [])[Number(b.dataset.pal)];
+  if (it) { closePalette(); it.run(); }
+});
+
+document.getElementById('palette').addEventListener('click', function (e) {
+  if (e.target.id === 'palette') closePalette();
+});
+
+document.addEventListener('keydown', function (e) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(false); }
+  if (e.key === 'Escape') { closePalette(); document.body.classList.remove('menu-open'); }
+});
+
+document.getElementById('dataFile').addEventListener('change', function (e) {
+  var file = e.target.files && e.target.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    try {
+      var parsed = JSON.parse(String(reader.result));
+      if (!parsed || typeof parsed !== 'object') throw new Error('not an object');
+      var added = mergeData(parsed);
+      save();
+      render();
+      toast('Loaded ' + file.name + ' · ' + added + ' new row' + (added === 1 ? '' : 's'));
+    } catch (err) {
+      toast('That file is not valid JSON');
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+/* ---------- merge a data file into what is already saved ---------- */
+
+function mergeList(mine, theirs, mergeFn) {
+  var out = mine.slice();
+  var added = 0;
+  (theirs || []).forEach(function (item) {
+    if (!item || !item.id) return;
+    var i = -1;
+    out.forEach(function (m, idx) { if (m.id === item.id) i = idx; });
+    if (i === -1) {
+      out.push(item);
+      added++;
+    } else {
+      out[i] = mergeFn ? mergeFn(out[i], item) : item;
+    }
+  });
+  return { list: out, added: added };
+}
+
+function mergeData(fileData) {
+  var f = normalize(JSON.parse(JSON.stringify(fileData)));
+  var added = 0;
+  var r;
+  ['events', 'tasks', 'projects', 'duties', 'plans', 'intl'].forEach(function (k) {
+    r = mergeList(state[k], f[k]);
+    state[k] = r.list;
+    added += r.added;
+  });
+  r = mergeList(state.habits, f.habits, function (mine, theirs) {
+    return {
+      id: mine.id,
+      name: theirs.name || mine.name,
+      target: theirs.target || mine.target,
+      log: Object.assign({}, theirs.log || {}, mine.log || {})
+    };
+  });
+  state.habits = r.list;
+  added += r.added;
+  r = mergeList(state.finances.entries, f.finances.entries);
+  state.finances.entries = r.list;
+  added += r.added;
+  if (f.finances.weeklyBudget && !state.finances.weeklyBudget) {
+    state.finances.weeklyBudget = f.finances.weeklyBudget;
+    state.weeklyBudget = f.finances.weeklyBudget;
+  }
+  if (f.meta) state.meta = f.meta;
+  return added;
+}
+
+/* ---------- Google Sheet layer ----------
+   The Sheet is the source of what is on each list. This page can only read it
+   (Google serves a tab as CSV to anyone holding the link), so anything you tick
+   or add inside the app is kept on the device and wins over the Sheet until the
+   matching cell in the Sheet changes. */
+
+var SHEET_ID = '1QctS0Ylc5DcIawqDSaWdwfl0P8-udIZ7-2XnkgZsaHQ';
+
+var SHEET_TABS = [
+  ['Settings', 'settings'],
+  ['Tasks', 'tasks'],
+  ['Habits', 'habits'],
+  ['Projects', 'projects'],
+  ['Duties', 'duties'],
+  ['Plans', 'plans'],
+  ['INTL', 'intl'],
+  ['Calendar', 'events'],
+  ['Finances', 'finances']
+];
+
+var sheetState = { ok: false, at: null, tabs: 0, partial: false, missing: '' };
+
+function sheetClock() {
+  var d = new Date();
+  return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+
+function sheetStatus(text) {
+  var el = document.getElementById('sheetStatus');
+  if (!el) {
+    var foot = document.querySelector('.side-foot');
+    if (!foot) return;
+    el = document.createElement('p');
+    el.id = 'sheetStatus';
+    el.className = 'tiny muted';
+    el.setAttribute('data-action', 'sheet-refresh');
+    el.style.cursor = 'pointer';
+    el.style.marginTop = '6px';
+    foot.appendChild(el);
+  }
+  el.textContent = text;
+}
+
+/* Google's gviz CSV: fields wrapped in quotes, a quote inside doubled. */
+function parseCSV(text) {
+  var rows = [], row = [], cell = '', q = false, i, c;
+  for (i = 0; i < text.length; i++) {
+    c = text.charAt(i);
+    if (q) {
+      if (c === '"') {
+        if (text.charAt(i + 1) === '"') { cell += '"'; i++; } else { q = false; }
+      } else { cell += c; }
+    } else if (c === '"') { q = true; }
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (c !== '\r') { cell += c; }
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+/* First row is the header. Columns are found by name, so their order is free. */
+function sheetObjects(rows) {
+  if (!rows || rows.length < 2) return [];
+  var head = rows[0].map(function (h) { return String(h).trim().toLowerCase(); });
+  var out = [];
+  rows.slice(1).forEach(function (cells) {
+    var o = {}, filled = false;
+    head.forEach(function (h, j) {
+      if (!h) return;
+      var v = cells[j] == null ? '' : String(cells[j]).trim();
+      o[h] = v;
+      if (v) filled = true;
+    });
+    if (filled) out.push(o);
+  });
+  return out;
+}
+
+function yes(v) {
+  v = String(v == null ? '' : v).trim().toLowerCase();
+  return v === 'yes' || v === 'y' || v === 'x' || v === 'true' || v === '1' || v === 'done';
+}
+
+function normDate(v) {
+  v = String(v == null ? '' : v).trim();
+  if (!v) return '';
+  var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(v);
+  if (m) return m[1] + '-' + pad2(m[2]) + '-' + pad2(m[3]);
+  m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/.exec(v);
+  if (m) {
+    var a = Number(m[1]), b = Number(m[2]);
+    if (b > 12 && a <= 12) return m[3] + '-' + pad2(a) + '-' + pad2(b);
+    return m[3] + '-' + pad2(b) + '-' + pad2(a);
+  }
+  var d = new Date(v);
+  return isNaN(d.getTime()) ? v : iso(d);
+}
+
+function normTime(v) {
+  v = String(v == null ? '' : v).trim();
+  if (!v) return '';
+  var m = /^(\d{1,2}):(\d{2})/.exec(v);
+  if (!m) return v;
+  var h = Number(m[1]);
+  if (/pm/i.test(v) && h < 12) h += 12;
+  if (/am/i.test(v) && h === 12) h = 0;
+  return pad2(h) + ':' + m[2];
+}
+
+/* "x Order samples; Lock artwork" -> steps with the first one done. */
+function splitSteps(v) {
+  return String(v == null ? '' : v).split(';').map(function (s) { return s.trim(); }).filter(Boolean).map(function (s) {
+    var done = false;
+    if (/^x\s+/i.test(s)) { done = true; s = s.replace(/^x\s+/i, ''); }
+    else if (/^\[x\]\s*/i.test(s)) { done = true; s = s.replace(/^\[x\]\s*/i, ''); }
+    else if (s.charAt(0) === '\u2713') { done = true; s = s.slice(1).trim(); }
+    return { t: s.trim(), done: done };
+  });
+}
+
+function sheetHash(s) {
+  var h = 0, i;
+  s = String(s);
+  for (i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h).toString(36);
+}
+
+function sheetId(area, row, seed) {
+  var given = String(row.id || '').trim();
+  return given || ('s-' + area + '-' + sheetHash(seed));
+}
+
+function pickOne(v, allowed, fallback) {
+  var x = String(v == null ? '' : v).trim().toLowerCase();
+  return allowed.indexOf(x) === -1 ? fallback : x;
+}
+
+function sortKeys(o) {
+  var out = {};
+  Object.keys(o).sort().forEach(function (k) { out[k] = o[k]; });
+  return out;
+}
+
+/* Three-way merge per row: a field the Sheet changed wins; a field only this
+   device changed is kept. Rows added on the device survive; rows the Sheet no
+   longer has (which came from the Sheet) go. */
+function mergeSheetList(area, incoming) {
+  var seen = state.sheetSeen || (state.sheetSeen = {});
+  var current = area === 'finances' ? state.finances.entries : state[area];
+  var oldById = {};
+  current.forEach(function (o) { if (o && o.id) oldById[o.id] = o; });
+
+  var out = incoming.map(function (row) {
+    var old = oldById[row.id];
+    (row.sync || []).forEach(function (f) {
+      var key = area + ':' + row.id + '.' + f;
+      var sig = JSON.stringify(row[f] === undefined ? null : row[f]);
+      if (old && seen[key] === sig) row[f] = old[f];
+      seen[key] = sig;
+    });
+    return row;
+  });
+
+  var ids = {};
+  out.forEach(function (r) { ids[r.id] = true; });
+  current.forEach(function (o) {
+    if (!o || !o.id || ids[o.id]) return;
+    if (o.src === 'sheet') return;
+    out.push(o);
+  });
+
+  if (area === 'finances') state.finances.entries = out; else state[area] = out;
+}
+
+function applySheetArea(area, rows) {
+  var incoming = [];
+
+  if (area === 'settings') {
+    rows.forEach(function (r) {
+      var k = String(r.key || '').trim().toLowerCase();
+      var v = String(r.value || '').trim();
+      if (!k || !v) return;
+      if (k === 'name') state.name = v;
+      else if (k === 'currency') state.currency = v.toUpperCase();
+      else if (k === 'weeklybudget' || k === 'weekly budget' || k === 'budget') {
+        var n = Number(v.replace(/[^0-9.]/g, ''));
+        if (!isNaN(n)) { state.weeklyBudget = n; state.finances.weeklyBudget = n; }
+      }
+    });
+    return;
+  }
+
+  if (area === 'tasks') {
+    rows.forEach(function (r) {
+      var title = String(r.title || r.task || '').trim();
+      if (!title) return;
+      var pr = pickOne(r.priority, ['high', 'med', 'medium', 'low'], 'med');
+      incoming.push({
+        id: sheetId('tasks', r, title),
+        title: title,
+        area: pickOne(r.area, ['uni', 'work', 'personal'], 'personal'),
+        due: normDate(r.due),
+        priority: pr === 'medium' ? 'med' : pr,
+        done: yes(r.done),
+        project: String(r.project || '').trim(),
+        src: 'sheet',
+        sync: ['done']
+      });
+    });
+  } else if (area === 'habits') {
+    rows.forEach(function (r) {
+      var name = String(r.name || r.habit || '').trim();
+      if (!name) return;
+      var log = {};
+      String(r.days || '').split(/[,;]/).forEach(function (d) {
+        d = normDate(d);
+        if (d) log[d] = true;
+      });
+      incoming.push({
+        id: sheetId('habits', r, name),
+        name: name,
+        target: Math.max(1, Math.min(7, Number(String(r.target || '').replace(/[^0-9]/g, '')) || 7)),
+        log: sortKeys(log),
+        src: 'sheet',
+        sync: ['log']
+      });
+    });
+  } else if (area === 'projects') {
+    rows.forEach(function (r) {
+      var name = String(r.name || r.project || '').trim();
+      if (!name) return;
+      incoming.push({
+        id: sheetId('projects', r, name),
+        name: name,
+        area: pickOne(r.area, ['uni', 'work', 'personal'], 'personal'),
+        status: pickOne(r.status, ['active', 'paused', 'done'], 'active'),
+        due: normDate(r.due),
+        steps: splitSteps(r.steps),
+        src: 'sheet',
+        sync: ['steps']
+      });
+    });
+  } else if (area === 'duties') {
+    rows.forEach(function (r) {
+      var name = String(r.name || r.duty || '').trim();
+      if (!name) return;
+      incoming.push({
+        id: sheetId('duties', r, name),
+        name: name,
+        every: Math.max(1, Number(String(r.every || '').replace(/[^0-9]/g, '')) || 7),
+        last: normDate(r.last),
+        src: 'sheet',
+        sync: ['last']
+      });
+    });
+  } else if (area === 'plans') {
+    rows.forEach(function (r) {
+      var title = String(r.title || r.goal || '').trim();
+      if (!title) return;
+      incoming.push({
+        id: sheetId('plans', r, title),
+        title: title,
+        horizon: pickOne(r.horizon, ['week', 'month', 'year'], 'week'),
+        items: splitSteps(r.items),
+        src: 'sheet',
+        sync: ['items']
+      });
+    });
+  } else if (area === 'intl') {
+    rows.forEach(function (r) {
+      var title = String(r.title || r.card || '').trim();
+      if (!title) return;
+      incoming.push({
+        id: sheetId('intl', r, title),
+        title: title,
+        stage: pickOne(r.stage, ['todo', 'doing', 'done'], 'todo'),
+        owner: String(r.owner || 'me').trim() || 'me',
+        note: String(r.note || '').trim(),
+        src: 'sheet',
+        sync: []
+      });
+    });
+  } else if (area === 'events') {
+    rows.forEach(function (r) {
+      var title = String(r.title || r.event || '').trim();
+      if (!title) return;
+      incoming.push({
+        id: sheetId('events', r, title + normDate(r.date)),
+        date: normDate(r.date),
+        start: normTime(r.start),
+        end: normTime(r.end),
+        title: title,
+        area: pickOne(r.area, ['uni', 'work', 'personal'], 'personal'),
+        src: 'sheet',
+        sync: []
+      });
+    });
+  } else if (area === 'finances') {
+    rows.forEach(function (r) {
+      var label = String(r.label || r.title || '').trim();
+      var amount = Number(String(r.amount || '').replace(/[^0-9.\-]/g, ''));
+      if (!label && !r.amount) return;
+      incoming.push({
+        id: sheetId('finances', r, label + '|' + normDate(r.date)),
+        date: normDate(r.date),
+        label: label,
+        amount: isNaN(amount) ? 0 : amount,
+        category: String(r.category || 'other').trim().toLowerCase() || 'other',
+        kind: String(r.kind || 'spend').trim().toLowerCase() === 'income' ? 'income' : 'spend',
+        src: 'sheet',
+        sync: []
+      });
+    });
+  } else {
+    return;
+  }
+
+  mergeSheetList(area, incoming);
+}
+
+function sheetURL(tab) {
+  return 'https://docs.google.com/spreadsheets/d/' + SHEET_ID +
+    '/gviz/tq?tqx=out:csv&sheet=' + encodeURIComponent(tab);
+}
+
+function loadSheet() {
+  sheetStatus('Sheet: reading\u2026');
+  var jobs = SHEET_TABS.map(function (t) {
+    return fetch(sheetURL(t[0]), { cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      })
+      .then(function (txt) { return { area: t[1], rows: sheetObjects(parseCSV(txt)) }; })
+      .catch(function () { return { area: t[1], rows: null }; });
+  });
+
+  return Promise.all(jobs).then(function (res) {
+    var got = 0, missing = [];
+    res.forEach(function (r) {
+      if (!r.rows) { missing.push(r.area); return; }
+      applySheetArea(r.area, r.rows);
+      got++;
+    });
+    if (!got) {
+      sheetState = { ok: false, at: null, tabs: 0, partial: false, missing: '' };
+      sheetStatus('Sheet: not reachable \u00b7 this device only');
+      return;
+    }
+    sheetState = { ok: true, at: new Date(), tabs: got, partial: missing.length > 0, missing: missing.join(',') };
+    save();
+    render();
+    sheetStatus('Sheet: ' + got + ' tabs \u00b7 ' + sheetClock() +
+      (missing.length ? ' \u00b7 ' + missing.length + ' tab' + (missing.length === 1 ? '' : 's') + ' missing' : '') +
+      ' \u00b7 tap to refresh');
+  });
+}
+
+ACTIONS['sheet-refresh'] = function () { loadSheet(); };
+
+/* ---------- themes ---------- */
+
+var THEMES = [
+  ['graphite', 'Graphite', '#26251f'],
+  ['jarvis', 'Jarvis', '#04080b']
+];
+
+function applyTheme(name) {
+  var pick = THEMES[0][0];
+  THEMES.forEach(function (t) { if (t[0] === name) pick = t[0]; });
+  document.documentElement.setAttribute('data-theme', pick);
+  if (state) state.theme = pick;
+  var meta = document.querySelector('meta[name=theme-color]');
+  THEMES.forEach(function (t) { if (t[0] === pick && meta) meta.setAttribute('content', t[2]); });
+  var btns = document.querySelectorAll('.swatch');
+  for (var i = 0; i < btns.length; i++) {
+    var on = btns[i].getAttribute('data-theme') === pick;
+    btns[i].classList.toggle('on', on);
+    btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  return pick;
+}
+
+function buildThemePicker() {
+  var foot = document.querySelector('.side-foot');
+  if (!foot || document.getElementById('themePick')) return;
+  var wrap = document.createElement('div');
+  wrap.className = 'theme-pick';
+  wrap.id = 'themePick';
+  wrap.innerHTML = '<span class="label">Theme</span><div class="swatches">' +
+    THEMES.map(function (t) {
+      return '<button class="swatch" data-action="theme" data-theme="' + t[0] + '" title="' + esc(t[1]) +
+        '" aria-label="' + esc(t[1]) + ' theme"><i></i></button>';
+    }).join('') + '</div>';
+  foot.insertBefore(wrap, foot.firstChild);
+}
+
+ACTIONS.theme = function (el) {
+  applyTheme(el.getAttribute('data-theme'));
+  save();
+  toast('Theme: ' + (el.getAttribute('data-theme') === 'jarvis' ? 'Jarvis' : 'Graphite'));
+};
+
+/* ---------- boot ---------- */
+
+function boot() {
+  var saved = readStore();
+  var hashView = (location.hash || '').replace('#', '');
+  if (hashView && VIEWS.some(function (v) { return v.id === hashView; })) ui.view = hashView;
+  state = normalize(saved || seedData());
+  applyTheme(state.theme || 'graphite');
+  if (!saved) save();
+  ui.cal = { y: new Date().getFullYear(), m: new Date().getMonth() };
+  ui.day = todayISO();
+  render();
+  buildThemePicker();
+  applyTheme(state.theme || 'graphite');
+  loadSheet();
+
+  fetch('data.json', { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (fileData) {
+      if (!fileData || !fileData.meta || saved || sheetState.ok) return;
+      state = normalize(fileData);
+      save();
+      ui.cal = { y: new Date().getFullYear(), m: new Date().getMonth() };
+      ui.day = todayISO();
+      render();
+    })
+    .catch(function () { /* opened straight from a file: the built-in sample data is used */ });
+}
+
+window.addEventListener('DOMContentLoaded', boot);
+
+/* ================= overview ================= */
+
+function openTasks() {
+  return state.tasks.filter(function (t) { return !t.done; });
+}
+function spendIn(entries, from, to) {
+  return entries.filter(function (x) {
+    return x.kind !== 'income' && x.date >= from && x.date <= to;
+  }).reduce(function (s, x) { return s + Number(x.amount || 0); }, 0);
+}
+function weekSpendNow() {
+  var ws = weekStart(todayISO());
+  return spendIn(state.finances.entries, ws, addDays(ws, 6));
+}
+function habitDone(habit, day) {
+  return !!(habit.log && habit.log[day]);
+}
+function habitStreak(habit) {
+  var n = 0;
+  var d = todayISO();
+  if (!habitDone(habit, d)) d = addDays(d, -1);
+  while (habitDone(habit, d)) { n++; d = addDays(d, -1); }
+  return n;
+}
+function dutyNext(duty) {
+  return addDays(duty.last || todayISO(), Number(duty.every || 1));
+}
+
+function render_overview() {
+  var t = todayISO();
+  var events = state.events.filter(function (e) { return e.date === t; }).sort(function (a, b) { return (a.start || '') < (b.start || '') ? -1 : 1; });
+  var due = openTasks().filter(function (x) { return x.due && x.due <= t; });
+  var soon = openTasks().filter(function (x) { return x.due && x.due > t; }).sort(function (a, b) { return a.due < b.due ? -1 : 1; });
+  var overdue = openTasks().filter(function (x) { return x.due && x.due < t; }).length;
+  var budget = Number(state.finances.weeklyBudget || state.weeklyBudget || 0);
+  var spent = weekSpendNow();
+  var pct = budget ? Math.min(100, Math.round(spent / budget * 100)) : 0;
+  var streakBest = state.habits.reduce(function (m, h) { return Math.max(m, habitStreak(h)); }, 0);
+  var hour = new Date().getHours();
+  var hi = hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  var d = new Date();
+
+  var agenda = events.length ? events.map(function (e) {
+    return '<div class="agenda-item">' +
+      '<div class="agenda-time">' + esc(e.start || '--:--') + (e.end ? '–' + esc(e.end) : '') + '</div>' +
+      '<div><div class="title">' + esc(e.title) + '</div>' +
+      (e.area ? '<span class="tag ' + esc(e.area) + '">' + esc(e.area) + '</span>' : '') + '</div>' +
+      '<button class="icon-btn mini" data-action="del-event" data-id="' + esc(e.id) + '" title="Remove">×</button>' +
+      '</div>';
+  }).join('') : '<div class="empty">No events today. Add one from the calendar.</div>';
+
+  var taskLines = (due.concat(soon).slice(0, 6)).map(function (x) {
+    return '<div class="task-line ' + (x.done ? 'done' : '') + '">' +
+      '<button class="check ' + (x.done ? 'on' : '') + '" data-action="toggle-task" data-id="' + esc(x.id) + '" aria-label="Toggle"></button>' +
+      '<span class="title">' + esc(x.title) + '</span>' +
+      (x.due ? '<span class="tag ' + (x.due < t ? 'high' : '') + '">' + (x.due < t ? 'overdue ' : '') + esc(fmtShort(x.due)) + '</span>' : '') +
+      '</div>';
+  }).join('') || '<div class="empty">Nothing pending. Suspicious.</div>';
+
+  var habitChips = state.habits.map(function (h) {
+    var on = habitDone(h, t);
+    return '<button class="pill ' + (on ? 'primary' : '') + ' small" data-action="toggle-habit" data-id="' + esc(h.id) + '" data-day="' + t + '">' +
+      (on ? '✓ ' : '') + esc(h.name) + '</button>';
+  }).join(' ') || '<p class="muted small">No habits yet.</p>';
+
+  return '' +
+    '<div class="hero">' +
+      '<div><h2>' + hi + ', ' + esc(state.name) + '.</h2>' +
+      '<p class="sub">' + esc(fmtDay(t)) + ' · ' + events.length + ' event' + (events.length === 1 ? '' : 's') + ' · ' +
+      openTasks().length + ' open task' + (openTasks().length === 1 ? '' : 's') +
+      (overdue ? ' · ' + overdue + ' overdue' : '') + '</p></div>' +
+      '<div class="daynum">' + d.getDate() + '</div>' +
+    '</div>' +
+    '<div class="grid cols-4" style="margin-top:14px">' +
+      '<div class="card stat"><div class="label">Open tasks</div><div class="value">' + openTasks().length + '</div></div>' +
+      '<div class="card stat"><div class="label">Today</div><div class="value">' + events.length + ' <small>events</small></div></div>' +
+      '<div class="card stat"><div class="label">Best habit streak</div><div class="value">' + streakBest + ' <small>days</small></div></div>' +
+      '<div class="card stat"><div class="label">Spent this week</div><div class="value">' + Math.round(spent) + ' <small>' + esc(state.currency) + '</small></div></div>' +
+    '</div>' +
+    '<div class="grid cols-2" style="margin-top:14px;align-items:start">' +
+      '<div class="card card-pad"><div class="spread" style="margin-bottom:6px"><h3 style="font-size:15px">Today</h3>' +
+        '<button class="pill small" data-action="nav" data-view="calendar">Open calendar</button></div>' +
+        '<div class="agenda">' + agenda + '</div></div>' +
+      '<div class="stack">' +
+        '<div class="card card-pad"><h3 style="font-size:15px;margin-bottom:10px">Tasks</h3>' + taskLines + '</div>' +
+        '<div class="card card-pad"><h3 style="font-size:15px;margin-bottom:10px">Habits today</h3>' +
+          '<div class="row" style="flex-wrap:wrap;gap:6px">' + habitChips + '</div></div>' +
+        '<div class="card card-pad"><div class="spread"><h3 style="font-size:15px">This week</h3>' +
+          '<span class="small muted">' + Math.round(spent) + ' / ' + budget + ' ' + esc(state.currency) + '</span></div>' +
+          '<div class="bar ' + (pct > 90 ? '' : 'basil') + '" style="margin-top:12px"><span style="width:' + pct + '%"></span></div>' +
+          '<p class="tiny muted" style="margin-top:8px">' + (budget ? (budget - spent >= 0 ? Math.round(budget - spent) + ' left this week' : Math.round(spent - budget) + ' over budget') : 'Set a weekly budget in Finances') + '</p></div>' +
+      '</div>' +
+    '</div>';
+}
+
+/* ================= calendar ================= */
+
+function eventsOn(day) {
+  return state.events.filter(function (e) { return e.date === day; })
+    .sort(function (a, b) { return (a.start || '') < (b.start || '') ? -1 : 1; });
+}
+
+function render_calendar() {
+  var cur = ui.cal || { y: new Date().getFullYear(), m: new Date().getMonth() };
+  var first = new Date(cur.y, cur.m, 1);
+  var startDow = (first.getDay() + 6) % 7;
+  var daysIn = new Date(cur.y, cur.m + 1, 0).getDate();
+  var cells = [];
+  var i;
+  for (i = 0; i < startDow; i++) cells.push(null);
+  for (i = 1; i <= daysIn; i++) cells.push(new Date(cur.y, cur.m, i));
+  while (cells.length % 7) cells.push(null);
+  var t = todayISO();
+  var dows = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  var monthName = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+
+  var head = dows.map(function (d) { return '<div class="cal-dow">' + d + '</div>'; }).join('');
+  var body = cells.map(function (c) {
+    if (!c) return '<div class="cal-cell out"></div>';
+    var ds = iso(c);
+    var evs = eventsOn(ds);
+    var chips = evs.slice(0, 2).map(function (e) {
+      return '<span class="cal-chip ' + esc(e.area || '') + '">' + esc(e.start ? e.start + ' ' : '') + esc(e.title) + '</span>';
+    }).join('');
+    var more = evs.length > 2 ? '<span class="cal-more">+' + (evs.length - 2) + ' more</span>' : '';
+    return '<button class="cal-cell ' + (ds === t ? 'today ' : '') + (ds === ui.day ? 'sel' : '') + '" data-action="pick-day" data-date="' + ds + '">' +
+      '<span class="num">' + c.getDate() + '</span>' + chips + more + '</button>';
+  }).join('');
+
+  var day = ui.day || t;
+  var dayEvs = eventsOn(day);
+  var dayList = dayEvs.map(function (e) {
+    return '<div class="agenda-item">' +
+      '<div class="agenda-time">' + esc(e.start || '--:--') + (e.end ? '–' + esc(e.end) : '') + '</div>' +
+      '<div><div class="title">' + esc(e.title) + '</div>' +
+      (e.area ? '<span class="tag ' + esc(e.area) + '">' + esc(e.area) + '</span>' : '') + '</div>' +
+      '<button class="icon-btn mini" data-action="del-event" data-id="' + esc(e.id) + '">×</button>' +
+      '</div>';
+  }).join('') || '<div class="empty">Nothing on this day yet.</div>';
+
+  return '' +
+    '<div class="cal-head">' +
+      '<h3>' + esc(monthName) + '</h3>' +
+      '<button class="pill small" data-action="cal-today">Today</button>' +
+      '<button class="icon-btn" data-action="cal-prev">‹</button>' +
+      '<button class="icon-btn" data-action="cal-next">›</button>' +
+    '</div>' +
+    '<div class="grid" style="grid-template-columns:minmax(0,1.6fr) minmax(260px,0.9fr);margin-top:12px;align-items:start">' +
+      '<div class="cal-grid">' + head + body + '</div>' +
+      '<div class="card card-pad day-panel">' +
+        '<div class="day-head"><h4 style="font-size:15px">' + esc(fmtDay(day)) + '</h4>' +
+        '<span class="tag">' + dayEvs.length + '</span></div>' +
+        '<div class="agenda">' + dayList + '</div>' +
+        '<form data-form="event" class="stack" style="margin-top:6px">' +
+          '<input type="hidden" name="date" value="' + esc(day) + '">' +
+          '<input class="field" id="evTitle" name="title" placeholder="Add something on this day" required>' +
+          '<div class="form-row">' +
+            '<input class="field compact" type="time" name="start" style="flex:0 0 96px">' +
+            '<input class="field compact" type="time" name="end" style="flex:0 0 96px">' +
+            '<select class="field compact" name="area" style="flex:1">' +
+              '<option value="uni">uni</option><option value="work">work</option><option value="personal">personal</option>' +
+            '</select>' +
+            '<button class="pill primary small" type="submit">Add</button>' +
+          '</div>' +
+        '</form>' +
+      '</div>' +
+    '</div>';
+}
+
+ACTIONS['pick-day'] = function (el) { ui.day = el.dataset.date; render(); };
+ACTIONS['cal-prev'] = function () {
+  var c = ui.cal;
+  c.m--; if (c.m < 0) { c.m = 11; c.y--; }
+  render();
+};
+ACTIONS['cal-next'] = function () {
+  var c = ui.cal;
+  c.m++; if (c.m > 11) { c.m = 0; c.y++; }
+  render();
+};
+ACTIONS['cal-today'] = function () {
+  var d = new Date();
+  ui.cal = { y: d.getFullYear(), m: d.getMonth() };
+  ui.day = todayISO();
+  render();
+};
+ACTIONS['del-event'] = function (el) {
+  state.events = state.events.filter(function (e) { return e.id !== el.dataset.id; });
+  save(); render(); toast('Event removed');
+};
+
+FORMS.event = function (f) {
+  var d = new FormData(f);
+  var title = String(d.get('title') || '').trim();
+  if (!title) return;
+  state.events.push({
+    id: uid('e'), date: d.get('date') || todayISO(),
+    start: d.get('start') || '', end: d.get('end') || '',
+    title: title, area: d.get('area') || 'personal'
+  });
+  save(); render(); toast('Added to the calendar');
+};
+
+/* ================= tasks ================= */
+
+function render_tasks() {
+  var t = todayISO();
+  var filter = ui.taskFilter;
+  var list = state.tasks.slice();
+  if (filter === 'open') list = list.filter(function (x) { return !x.done; });
+  else if (filter === 'done') list = list.filter(function (x) { return x.done; });
+  else if (filter !== 'all') list = list.filter(function (x) { return x.area === filter; });
+
+  function line(x) {
+    var overdue = x.due && x.due < t && !x.done;
+    var proj = state.projects.filter(function (p) { return p.id === x.project; })[0];
+    return '<div class="task-line ' + (x.done ? 'done' : '') + '">' +
+      '<button class="check ' + (x.done ? 'on' : '') + '" data-action="toggle-task" data-id="' + esc(x.id) + '"></button>' +
+      '<span class="title">' + esc(x.title) +
+        (proj ? ' <span class="tiny muted">· ' + esc(proj.name) + '</span>' : '') + '</span>' +
+      (x.area ? '<span class="tag ' + esc(x.area) + '">' + esc(x.area) + '</span>' : '') +
+      (x.priority ? '<span class="tag ' + esc(x.priority) + '">' + esc(x.priority) + '</span>' : '') +
+      (x.due ? '<span class="tag ' + (overdue ? 'high' : '') + '">' + esc(fmtShort(x.due)) + '</span>' : '') +
+      '<button class="icon-btn mini" data-action="del-task" data-id="' + esc(x.id) + '">×</button>' +
+      '</div>';
+  }
+
+  var total = state.tasks.length;
+  var done = state.tasks.filter(function (x) { return x.done; }).length;
+  var pct = total ? Math.round(done / total * 100) : 0;
+
+  var chips = [['open', 'Open'], ['all', 'All'], ['done', 'Done'], ['uni', 'Uni'], ['work', 'Work'], ['personal', 'Personal']]
+    .map(function (c) {
+      return '<button class="pill small ' + (filter === c[0] ? 'primary' : '') + '" data-action="filter-tasks" data-filter="' + c[0] + '">' + c[1] + '</button>';
+    }).join(' ');
+
+  var body = list.length ? list.map(line).join('') : '<div class="empty">Nothing here. Add a task above or switch the filter.</div>';
+
+  return '' +
+    '<div class="card card-pad">' +
+      '<form data-form="task" class="form-row">' +
+        '<input class="field grow" id="taskTitle" name="title" placeholder="What needs doing?" required>' +
+        '<input class="field compact" type="date" name="due" style="flex:0 0 150px">' +
+        '<select class="field compact" name="area" style="flex:0 0 118px">' +
+          '<option value="personal">personal</option><option value="uni">uni</option><option value="work">work</option>' +
+        '</select>' +
+        '<select class="field compact" name="priority" style="flex:0 0 108px">' +
+          '<option value="med">medium</option><option value="high">high</option><option value="low">low</option>' +
+        '</select>' +
+        '<button class="pill primary" type="submit">Add task</button>' +
+      '</form>' +
+      '<div class="row" style="margin-top:14px;flex-wrap:wrap;gap:6px">' + chips + '</div>' +
+    '</div>' +
+    '<div class="card card-pad" style="margin-top:14px">' +
+      '<div class="spread" style="margin-bottom:6px"><span class="small muted">' + done + ' of ' + total + ' done</span><span class="small muted">' + pct + '%</span></div>' +
+      '<div class="bar basil"><span style="width:' + pct + '%"></span></div>' +
+      '<div style="margin-top:12px">' + body + '</div>' +
+    '</div>';
+}
+
+ACTIONS['filter-tasks'] = function (el) { ui.taskFilter = el.dataset.filter; render(); };
+ACTIONS['toggle-task'] = function (el) {
+  state.tasks.forEach(function (x) { if (x.id === el.dataset.id) x.done = !x.done; });
+  save(); render();
+};
+ACTIONS['del-task'] = function (el) {
+  state.tasks = state.tasks.filter(function (x) { return x.id !== el.dataset.id; });
+  save(); render(); toast('Task deleted');
+};
+
+FORMS.task = function (f) {
+  var d = new FormData(f);
+  var title = String(d.get('title') || '').trim();
+  if (!title) return;
+  state.tasks.unshift({
+    id: uid('t'), title: title, area: d.get('area') || 'personal',
+    due: d.get('due') || '', priority: d.get('priority') || 'med', done: false, project: ''
+  });
+  save(); render(); toast('Task added');
+};
+
+/* ================= projects ================= */
+
+function projectProgress(p) {
+  var steps = p.steps || [];
+  var done = steps.filter(function (s) { return s.done; }).length;
+  return { done: done, total: steps.length, pct: steps.length ? Math.round(done / steps.length * 100) : 0 };
+}
+
+function render_projects() {
+  var cards = state.projects.map(function (p) {
+    var pr = projectProgress(p);
+    var steps = (p.steps || []).map(function (s, i) {
+      return '<div class="step ' + (s.done ? 'done' : '') + '">' +
+        '<button class="check ' + (s.done ? 'on' : '') + '" data-action="toggle-step" data-id="' + esc(p.id) + '" data-idx="' + i + '"></button>' +
+        '<span class="t">' + esc(s.t) + '</span></div>';
+    }).join('') || '<p class="tiny muted">No steps yet.</p>';
+    var openTasksHere = state.tasks.filter(function (t) { return t.project === p.id && !t.done; }).length;
+    return '<div class="card card-pad">' +
+      '<div class="proj-head">' +
+        '<div style="flex:1;min-width:0"><h4>' + esc(p.name) + '</h4>' +
+          '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' +
+            (p.area ? '<span class="tag ' + esc(p.area) + '">' + esc(p.area) + '</span>' : '') +
+            '<span class="tag">' + esc(p.status || 'active') + '</span>' +
+            (p.due ? '<span class="tag">due ' + esc(fmtShort(p.due)) + '</span>' : '') +
+            (openTasksHere ? '<span class="tag">' + openTasksHere + ' linked task' + (openTasksHere === 1 ? '' : 's') + '</span>' : '') +
+          '</div>' +
+        '</div>' +
+        '<button class="icon-btn mini" data-action="del-project" data-id="' + esc(p.id) + '">×</button>' +
+      '</div>' +
+      '<div class="spread" style="margin-top:12px"><span class="tiny muted">' + pr.done + '/' + pr.total + ' steps</span><span class="tiny muted">' + pr.pct + '%</span></div>' +
+      '<div class="bar basil" style="margin-top:6px"><span style="width:' + pr.pct + '%"></span></div>' +
+      '<div class="steps">' + steps + '</div>' +
+      '<form data-form="step" class="row" style="margin-top:10px">' +
+        '<input type="hidden" name="project" value="' + esc(p.id) + '">' +
+        '<input class="field compact" name="t" placeholder="Add a step">' +
+        '<button class="pill small" type="submit">+</button>' +
+      '</form>' +
+    '</div>';
+  }).join('');
+
+  return '' +
+    '<div class="card card-pad">' +
+      '<form data-form="project" class="form-row">' +
+        '<input class="field grow" id="projName" name="name" placeholder="New project" required>' +
+        '<select class="field compact" name="area" style="flex:0 0 118px">' +
+          '<option value="personal">personal</option><option value="uni">uni</option><option value="work">work</option>' +
+        '</select>' +
+        '<input class="field compact" type="date" name="due" style="flex:0 0 150px">' +
+        '<button class="pill primary" type="submit">Add project</button>' +
+      '</form>' +
+    '</div>' +
+    (cards ? '<div class="grid cols-2" style="margin-top:14px">' + cards + '</div>' : '<div class="empty" style="margin-top:14px">No projects yet.</div>');
+}
+
+ACTIONS['toggle-step'] = function (el) {
+  var p = state.projects.filter(function (x) { return x.id === el.dataset.id; })[0];
+  if (!p || !p.steps) return;
+  var s = p.steps[Number(el.dataset.idx)];
+  if (!s) return;
+  s.done = !s.done;
+  save(); render();
+};
+ACTIONS['del-project'] = function (el) {
+  state.projects = state.projects.filter(function (x) { return x.id !== el.dataset.id; });
+  save(); render(); toast('Project deleted');
+};
+
+FORMS.project = function (f) {
+  var d = new FormData(f);
+  var name = String(d.get('name') || '').trim();
+  if (!name) return;
+  state.projects.unshift({ id: uid('p'), name: name, area: d.get('area') || 'personal', status: 'active', due: d.get('due') || '', steps: [] });
+  save(); render(); toast('Project added');
+};
+
+FORMS.step = function (f) {
+  var d = new FormData(f);
+  var t = String(d.get('t') || '').trim();
+  if (!t) return;
+  var p = state.projects.filter(function (x) { return x.id === d.get('project'); })[0];
+  if (!p) return;
+  p.steps = p.steps || [];
+  p.steps.push({ t: t, done: false });
+  save(); render();
+};
+
+/* ================= habits ================= */
+
+function render_habits() {
+  var days = [];
+  var i;
+  for (i = 6; i >= 0; i--) days.push(addDays(todayISO(), -i));
+  var head = '<tr><th style="text-align:left">Habit</th>' +
+    days.map(function (d) { return '<th>' + esc(parseISO(d).toLocaleDateString(undefined, { weekday: 'short' })) + '</th>'; }).join('') +
+    '<th>Streak</th><th>Week</th><th></th></tr>';
+
+  var rows = state.habits.map(function (h) {
+    var cells = days.map(function (d) {
+      var on = habitDone(h, d);
+      return '<td><button class="cell-btn ' + (on ? 'on' : '') + '" data-action="toggle-habit" data-id="' + esc(h.id) + '" data-day="' + d + '" aria-label="' + esc(h.name + ' ' + d) + '">' + (on ? '✓' : '') + '</button></td>';
+    }).join('');
+    var week = days.filter(function (d) { return habitDone(h, d); }).length;
+    var target = Number(h.target || 7);
+    return '<tr>' +
+      '<td class="name">' + esc(h.name) + '</td>' + cells +
+      '<td><span class="streak">' + habitStreak(h) + ' <small>d</small></span></td>' +
+      '<td><span class="streak ' + (week >= target ? 'tag done' : '') + '">' + week + '/' + target + '</span></td>' +
+      '<td><button class="icon-btn mini" data-action="del-habit" data-id="' + esc(h.id) + '">×</button></td>' +
+      '</tr>';
+  }).join('') || '<tr><td colspan="11" class="muted small" style="padding:18px 0">No habits yet. Add one below.</td></tr>';
+
+  return '' +
+    '<div class="card card-pad">' +
+      '<div class="spread" style="margin-bottom:10px"><h3 style="font-size:15px">Last 7 days</h3>' +
+      '<span class="tiny muted">Tap a square to tick it</span></div>' +
+      '<div style="overflow-x:auto"><table class="habit-table">' + head + rows + '</table></div>' +
+      '<form data-form="habit" class="form-row" style="margin-top:16px">' +
+        '<input class="field grow" id="habitName" name="name" placeholder="New habit" required>' +
+        '<input class="field compact" type="number" name="target" min="1" max="7" value="7" style="flex:0 0 90px" title="Days per week">' +
+        '<button class="pill primary" type="submit">Add habit</button>' +
+      '</form>' +
+    '</div>';
+}
+
+ACTIONS['toggle-habit'] = function (el) {
+  var h = state.habits.filter(function (x) { return x.id === el.dataset.id; })[0];
+  if (!h) return;
+  h.log = h.log || {};
+  var d = el.dataset.day;
+  if (h.log[d]) delete h.log[d]; else h.log[d] = true;
+  save(); render();
+};
+ACTIONS['del-habit'] = function (el) {
+  state.habits = state.habits.filter(function (x) { return x.id !== el.dataset.id; });
+  save(); render(); toast('Habit removed');
+};
+
+FORMS.habit = function (f) {
+  var d = new FormData(f);
+  var name = String(d.get('name') || '').trim();
+  if (!name) return;
+  state.habits.push({ id: uid('h'), name: name, target: Math.max(1, Math.min(7, Number(d.get('target')) || 7)), log: {} });
+  save(); render(); toast('Habit added');
+};
+
+/* ================= duties ================= */
+
+function render_duties() {
+  var t = todayISO();
+  var rows = state.duties.map(function (x) {
+    var next = dutyNext(x);
+    var overdue = next <= t;
+    var days = diffDays(next, t);
+    var when = overdue ? (days === 0 ? 'due today' : Math.abs(days) + ' day' + (Math.abs(days) === 1 ? '' : 's') + ' overdue') : 'in ' + days + ' day' + (days === 1 ? '' : 's');
+    return '<div class="duty ' + (overdue ? 'overdue' : '') + '">' +
+      '<div style="flex:1;min-width:0"><div class="title">' + esc(x.name) + '</div>' +
+      '<div class="due">every ' + esc(x.every) + ' day' + (Number(x.every) === 1 ? '' : 's') + ' · ' + esc(when) + '</div></div>' +
+      '<span class="tag ' + (overdue ? 'high' : '') + '">' + esc(fmtShort(next)) + '</span>' +
+      '<button class="pill small ' + (overdue ? 'primary' : '') + '" data-action="duty-done" data-id="' + esc(x.id) + '">Done</button>' +
+      '<button class="icon-btn mini" data-action="del-duty" data-id="' + esc(x.id) + '">×</button>' +
+      '</div>';
+  }).join('') || '<div class="empty">No duties yet. Add the things that come back around.</div>';
+
+  return '' +
+    '<div class="card">' + rows + '</div>' +
+    '<div class="card card-pad" style="margin-top:14px">' +
+      '<form data-form="duty" class="form-row">' +
+        '<input class="field grow" id="dutyName" name="name" placeholder="New duty (laundry, bedsheets…)" required>' +
+        '<input class="field compact" type="number" name="every" min="1" value="7" style="flex:0 0 110px" title="Every how many days">' +
+        '<button class="pill primary" type="submit">Add duty</button>' +
+      '</form>' +
+      '<p class="tiny muted" style="margin-top:10px">Next due = last done + the number of days.</p>' +
+    '</div>';
+}
+
+ACTIONS['duty-done'] = function (el) {
+  state.duties.forEach(function (x) { if (x.id === el.dataset.id) x.last = todayISO(); });
+  save(); render(); toast('Marked done');
+};
+ACTIONS['del-duty'] = function (el) {
+  state.duties = state.duties.filter(function (x) { return x.id !== el.dataset.id; });
+  save(); render(); toast('Duty removed');
+};
+
+FORMS.duty = function (f) {
+  var d = new FormData(f);
+  var name = String(d.get('name') || '').trim();
+  if (!name) return;
+  state.duties.push({ id: uid('d'), name: name, every: Math.max(1, Number(d.get('every')) || 7), last: todayISO() });
+  save(); render(); toast('Duty added');
+};
+
+/* ================= plans ================= */
+
+function render_plans() {
+  var horizons = [['week', 'This week'], ['month', 'This month'], ['year', 'This year']];
+  var tabs = '<div class="tabs">' + horizons.map(function (h) {
+    return '<button data-action="plan-horizon" data-h="' + h[0] + '" class="' + (ui.planHorizon === h[0] ? 'active' : '') + '">' + h[1] + '</button>';
+  }).join('') + '</div>';
+
+  var goals = state.plans.filter(function (g) { return (g.horizon || 'week') === ui.planHorizon; });
+  var cards = goals.map(function (g) {
+    var items = (g.items || []).map(function (it, i) {
+      return '<div class="step ' + (it.done ? 'done' : '') + '">' +
+        '<button class="check ' + (it.done ? 'on' : '') + '" data-action="toggle-plan-item" data-id="' + esc(g.id) + '" data-idx="' + i + '"></button>' +
+        '<span class="t">' + esc(it.t) + '</span></div>';
+    }).join('') || '<p class="tiny muted">No milestones yet.</p>';
+    var pr = (g.items || []).length ? Math.round((g.items || []).filter(function (i) { return i.done; }).length / g.items.length * 100) : 0;
+    return '<div class="card goal">' +
+      '<div class="spread"><h4>' + esc(g.title) + '</h4>' +
+      '<button class="icon-btn mini" data-action="del-plan" data-id="' + esc(g.id) + '">×</button></div>' +
+      '<div class="bar basil" style="margin-top:10px"><span style="width:' + pr + '%"></span></div>' +
+      '<div class="items">' + items + '</div>' +
+      '<form data-form="goal-item" class="row" style="margin-top:10px">' +
+        '<input type="hidden" name="goal" value="' + esc(g.id) + '">' +
+        '<input class="field compact" name="t" placeholder="Add a milestone">' +
+        '<button class="pill small" type="submit">+</button>' +
+      '</form>' +
+    '</div>';
+  }).join('');
+
+  return '' +
+    '<div class="spread" style="flex-wrap:wrap;gap:10px">' + tabs +
+      '<span class="tiny muted">Goals live in a horizon so they stay honest.</span></div>' +
+    '<div class="card card-pad" style="margin-top:14px">' +
+      '<form data-form="goal" class="form-row">' +
+        '<input class="field grow" id="goalTitle" name="title" placeholder="New goal for ' + esc(ui.planHorizon) + '" required>' +
+        '<button class="pill primary" type="submit">Add goal</button>' +
+      '</form>' +
+    '</div>' +
+    (cards ? '<div class="grid cols-2" style="margin-top:14px">' + cards + '</div>' : '<div class="empty" style="margin-top:14px">Nothing planned in this horizon yet.</div>');
+}
+
+ACTIONS['plan-horizon'] = function (el) { ui.planHorizon = el.dataset.h; render(); };
+ACTIONS['toggle-plan-item'] = function (el) {
+  var g = state.plans.filter(function (x) { return x.id === el.dataset.id; })[0];
+  if (!g || !g.items) return;
+  var it = g.items[Number(el.dataset.idx)];
+  if (!it) return;
+  it.done = !it.done;
+  save(); render();
+};
+ACTIONS['del-plan'] = function (el) {
+  state.plans = state.plans.filter(function (x) { return x.id !== el.dataset.id; });
+  save(); render(); toast('Goal removed');
+};
+
+FORMS.goal = function (f) {
+  var d = new FormData(f);
+  var title = String(d.get('title') || '').trim();
+  if (!title) return;
+  state.plans.unshift({ id: uid('g'), title: title, horizon: ui.planHorizon, items: [] });
+  save(); render(); toast('Goal added');
+};
+
+FORMS['goal-item'] = function (f) {
+  var d = new FormData(f);
+  var t = String(d.get('t') || '').trim();
+  if (!t) return;
+  var g = state.plans.filter(function (x) { return x.id === d.get('goal'); })[0];
+  if (!g) return;
+  g.items = g.items || [];
+  g.items.push({ t: t, done: false });
+  save(); render();
+};
+
+/* ================= INTL ================= */
+
+var STAGES = [['todo', 'To do'], ['doing', 'Doing'], ['done', 'Done']];
+
+function intlCalc() {
+  var c = state.intlCalc || { price: 1600, cost: 700, qty: 10 };
+  return { price: Number(c.price) || 0, cost: Number(c.cost) || 0, qty: Number(c.qty) || 0 };
+}
+
+function calcNumbers() {
+  var c = intlCalc();
+  var margin = c.price - c.cost;
+  var pct = c.price ? Math.round(margin / c.price * 100) : 0;
+  var total = margin * c.qty;
+  return { margin: margin, pct: pct, total: total };
+}
+
+function calcHTML() {
+  var c = intlCalc();
+  var n = calcNumbers();
+  return '<div class="calc">' +
+      '<div><label class="tiny muted">Price per piece</label>' +
+        '<input class="field compact" type="number" min="0" step="10" name="price" value="' + c.price + '" data-change="calc"></div>' +
+      '<div><label class="tiny muted">Cost per piece</label>' +
+        '<input class="field compact" type="number" min="0" step="10" name="cost" value="' + c.cost + '" data-change="calc"></div>' +
+      '<div><label class="tiny muted">Pieces</label>' +
+        '<input class="field compact" type="number" min="0" step="1" name="qty" value="' + c.qty + '" data-change="calc"></div>' +
+    '</div>' +
+    '<div class="grid cols-3" style="margin-top:14px">' +
+      '<div class="calc-out"><span class="tiny muted">Margin per piece</span><b id="calcMargin">' + money(n.margin) + '</b></div>' +
+      '<div class="calc-out"><span class="tiny muted">Margin %</span><b id="calcPct">' + n.pct + '%</b></div>' +
+      '<div class="calc-out"><span class="tiny muted">Profit for the batch</span><b id="calcTotal">' + money(n.total) + '</b></div>' +
+    '</div>';
+}
+
+function render_intl() {
+  var cols = STAGES.map(function (s) {
+    var items = state.intl.filter(function (x) { return (x.stage || 'todo') === s[0]; });
+    var cards = items.map(function (x) {
+      var idx = STAGES.map(function (z) { return z[0]; }).indexOf(x.stage || 'todo');
+      return '<div class="mini-card">' +
+        '<div>' + esc(x.title) + '</div>' +
+        (x.note ? '<div class="tiny muted">' + esc(x.note) + '</div>' : '') +
+        '<div class="meta"><span class="tag">' + esc(x.owner || 'me') + '</span>' +
+        '<span class="arrows">' +
+          '<button data-action="intl-move" data-id="' + esc(x.id) + '" data-dir="-1" ' + (idx === 0 ? 'disabled' : '') + '>←</button>' +
+          '<button data-action="intl-move" data-id="' + esc(x.id) + '" data-dir="1" ' + (idx === STAGES.length - 1 ? 'disabled' : '') + '>→</button>' +
+          '<button data-action="intl-del" data-id="' + esc(x.id) + '">×</button>' +
+        '</span></div>' +
+      '</div>';
+    }).join('') || '<p class="tiny muted" style="padding:6px 4px">Empty</p>';
+    return '<div class="col"><h5>' + s[1] + '<span>' + items.length + '</span></h5>' + cards + '</div>';
+  }).join('');
+
+  return '' +
+    '<div class="board">' + cols + '</div>' +
+    '<div class="card card-pad" style="margin-top:14px">' +
+      '<form data-form="intl" class="form-row">' +
+        '<input class="field grow" id="intlTitle" name="title" placeholder="Add a card to the launch board" required>' +
+        '<input class="field compact" name="note" placeholder="Note (optional)" style="flex:0 0 220px">' +
+        '<select class="field compact" name="stage" style="flex:0 0 110px">' +
+          '<option value="todo">to do</option><option value="doing">doing</option><option value="done">done</option>' +
+        '</select>' +
+        '<button class="pill primary" type="submit">Add</button>' +
+      '</form>' +
+    '</div>' +
+    '<div class="card card-pad" style="margin-top:14px">' +
+      '<h3 style="font-size:15px">Unit economics</h3>' +
+      '<p class="tiny muted" style="margin:4px 0 14px">Quick what-if for a drop. Nothing here is committed.</p>' +
+      '<div id="calcBox">' + calcHTML() + '</div>' +
+    '</div>';
+}
+
+ACTIONS['intl-move'] = function (el) {
+  var stages = STAGES.map(function (s) { return s[0]; });
+  state.intl.forEach(function (x) {
+    if (x.id !== el.dataset.id) return;
+    var i = stages.indexOf(x.stage || 'todo') + Number(el.dataset.dir);
+    if (i >= 0 && i < stages.length) x.stage = stages[i];
+  });
+  save(); render();
+};
+ACTIONS['intl-del'] = function (el) {
+  state.intl = state.intl.filter(function (x) { return x.id !== el.dataset.id; });
+  save(); render(); toast('Card removed');
+};
+
+FORMS.intl = function (f) {
+  var d = new FormData(f);
+  var title = String(d.get('title') || '').trim();
+  if (!title) return;
+  state.intl.push({ id: uid('i'), title: title, note: String(d.get('note') || '').trim(), stage: d.get('stage') || 'todo', owner: 'me' });
+  save(); render(); toast('Card added');
+};
+
+CHANGES.calc = function (el) {
+  state.intlCalc = state.intlCalc || { price: 1600, cost: 700, qty: 10 };
+  var f = el.closest('#calcBox');
+  ['price', 'cost', 'qty'].forEach(function (k) {
+    var input = f.querySelector('[name="' + k + '"]');
+    state.intlCalc[k] = input ? Number(input.value) || 0 : state.intlCalc[k];
+  });
+  var n = calcNumbers();
+  var m = document.getElementById('calcMargin');
+  var p = document.getElementById('calcPct');
+  var t = document.getElementById('calcTotal');
+  if (m) m.textContent = money(n.margin);
+  if (p) p.textContent = n.pct + '%';
+  if (t) t.textContent = money(n.total);
+  save();
+};
+
+/* ================= finances ================= */
+
+function render_finances() {
+  var fin = state.finances;
+  var budget = Number(fin.weeklyBudget || state.weeklyBudget || 0);
+  var ws = weekStart(todayISO());
+  var spent = spendIn(fin.entries, ws, addDays(ws, 6));
+  var pct = budget ? Math.min(100, Math.round(spent / budget * 100)) : 0;
+
+  var weeks = [];
+  var i;
+  for (i = 7; i >= 0; i--) {
+    var s = addDays(ws, -7 * i);
+    weeks.push({ start: s, total: spendIn(fin.entries, s, addDays(s, 6)) });
+  }
+  var peak = weeks.reduce(function (m, w) { return Math.max(m, w.total); }, 0) || 1;
+  var chart = weeks.map(function (w) {
+    var h = Math.round(w.total / peak * 100);
+    return '<div class="col-bar ' + (budget && w.total > budget ? 'over' : '') + '">' +
+      '<i style="height:' + h + '%"></i><span>' + esc(fmtShort(w.start).split(' ')[0]) + '</span></div>';
+  }).join('');
+
+  var cats = {};
+  fin.entries.forEach(function (x) {
+    if (x.kind === 'income') return;
+    if (x.date < addDays(ws, -56)) return;
+    cats[x.category || 'other'] = (cats[x.category || 'other'] || 0) + Number(x.amount || 0);
+  });
+  var catTotal = Object.keys(cats).reduce(function (s, k) { return s + cats[k]; }, 0) || 1;
+  var catRows = Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; }).map(function (k) {
+    var pc = Math.round(cats[k] / catTotal * 100);
+    return '<div style="margin-top:10px"><div class="spread small"><span>' + esc(k) + '</span><span class="muted">' + money(cats[k]) + ' · ' + pc + '%</span></div>' +
+      '<div class="bar" style="margin-top:5px"><span style="width:' + pc + '%"></span></div></div>';
+  }).join('') || '<p class="tiny muted" style="margin-top:10px">No spending in the last 8 weeks.</p>';
+
+  var recent = fin.entries.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 12).map(function (x) {
+    var income = x.kind === 'income';
+    return '<div class="spend-row">' +
+      '<span class="tiny muted" style="flex:0 0 52px">' + esc(fmtShort(x.date)) + '</span>' +
+      '<span class="label">' + esc(x.label) + (x.category ? ' <span class="tag">' + esc(x.category) + '</span>' : '') + '</span>' +
+      '<span class="amt" style="color:' + (income ? 'var(--basil)' : 'var(--birch)') + '">' + (income ? '+' : '−') + esc(money(x.amount).replace(' ' + state.currency, '')) + '</span>' +
+      '<button class="icon-btn mini" data-action="del-expense" data-id="' + esc(x.id) + '">×</button>' +
+      '</div>';
+  }).join('') || '<div class="empty">Nothing recorded yet.</div>';
+
+  return '' +
+    '<div class="grid cols-3">' +
+      '<div class="card stat"><div class="label">This week</div><div class="value">' + Math.round(spent) + ' <small>' + esc(state.currency) + '</small></div>' +
+        '<div class="bar ' + (pct > 90 ? '' : 'basil') + '" style="margin-top:12px"><span style="width:' + pct + '%"></span></div></div>' +
+      '<div class="card stat"><div class="label">Weekly budget</div><div class="value">' + Math.round(budget) + ' <small>' + esc(state.currency) + '</small></div>' +
+        '<p class="tiny muted" style="margin-top:12px">' + (budget ? (budget - spent >= 0 ? Math.round(budget - spent) + ' left' : Math.round(spent - budget) + ' over') : 'Not set') + '</p></div>' +
+      '<div class="card stat"><div class="label">Last 8 weeks</div><div class="value">' + Math.round(weeks.reduce(function (s, w) { return s + w.total; }, 0)) + ' <small>' + esc(state.currency) + '</small></div>' +
+        '<p class="tiny muted" style="margin-top:12px">Average ' + Math.round(weeks.reduce(function (s, w) { return s + w.total; }, 0) / 8) + ' a week</p></div>' +
+    '</div>' +
+    '<div class="grid cols-2" style="margin-top:14px;align-items:start">' +
+      '<div class="card card-pad"><h3 style="font-size:15px;margin-bottom:4px">Weekly spend</h3>' +
+        '<div class="chart">' + chart + '</div>' +
+        '<form data-form="budget" class="row" style="margin-top:14px">' +
+          '<input class="field compact" type="number" min="0" step="50" name="budget" value="' + Math.round(budget) + '" style="flex:1">' +
+          '<button class="pill small" type="submit">Set weekly budget</button>' +
+        '</form></div>' +
+      '<div class="card card-pad"><h3 style="font-size:15px">Where it goes</h3>' + catRows + '</div>' +
+    '</div>' +
+    '<div class="card card-pad" style="margin-top:14px">' +
+      '<form data-form="expense" class="form-row">' +
+        '<input class="field grow" id="expLabel" name="label" placeholder="What did you spend on?" required>' +
+        '<input class="field compact" type="number" min="0" step="5" name="amount" placeholder="Amount" style="flex:0 0 110px" required>' +
+        '<input class="field compact" type="date" name="date" value="' + todayISO() + '" style="flex:0 0 150px">' +
+        '<input class="field compact" name="category" placeholder="category" list="catList" style="flex:0 0 130px">' +
+        '<datalist id="catList"><option value="food"><option value="transport"><option value="uni"><option value="shop"><option value="fun"><option value="bills"></datalist>' +
+        '<select class="field compact" name="kind" style="flex:0 0 100px"><option value="spend">spend</option><option value="income">income</option></select>' +
+        '<button class="pill primary" type="submit">Add</button>' +
+      '</form>' +
+      '<div style="margin-top:12px">' + recent + '</div>' +
+    '</div>';
+}
+
+ACTIONS['del-expense'] = function (el) {
+  state.finances.entries = state.finances.entries.filter(function (x) { return x.id !== el.dataset.id; });
+  save(); render(); toast('Entry removed');
+};
+
+FORMS.expense = function (f) {
+  var d = new FormData(f);
+  var label = String(d.get('label') || '').trim();
+  var amount = Number(d.get('amount'));
+  if (!label || !amount) return;
+  state.finances.entries.push({
+    id: uid('f'), label: label, amount: amount,
+    date: d.get('date') || todayISO(),
+    category: String(d.get('category') || 'other').trim() || 'other',
+    kind: d.get('kind') || 'spend'
+  });
+  save(); render(); toast('Logged');
+};
+
+FORMS.budget = function (f) {
+  var d = new FormData(f);
+  var v = Number(d.get('budget')) || 0;
+  state.finances.weeklyBudget = v;
+  state.weeklyBudget = v;
+  save(); render(); toast('Budget set to ' + v + ' ' + state.currency);
+};
+

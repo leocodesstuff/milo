@@ -1,0 +1,105 @@
+{
+  "meta": {
+    "version": 1,
+    "updated": "2027-01-01",
+    "note": "Sample rows only. Nothing personal goes in this file: the repo is public. Your own entries live in the browser."
+  },
+  "name": "there",
+  "currency": "EGP",
+  "weeklyBudget": 1500,
+  "events": [
+    { "id": "e1", "date": "2027-01-02", "start": "09:30", "end": "12:30", "title": "Final exam (sample)", "area": "uni" },
+    { "id": "e2", "date": "2027-01-02", "start": "14:00", "end": "15:30", "title": "Study block: weakest subject", "area": "uni" },
+    { "id": "e3", "date": "2027-01-03", "start": "11:00", "end": "12:00", "title": "Call with supplier", "area": "work" },
+    { "id": "e4", "date": "2027-01-05", "start": "18:00", "end": "19:00", "title": "Gym", "area": "personal" }
+  ],
+  "tasks": [
+    { "id": "t1", "title": "Revise chapter 4", "area": "uni", "due": "2027-01-02", "priority": "high", "done": false, "project": "" },
+    { "id": "t2", "title": "Send drop 001 sample photos", "area": "work", "due": "2027-01-04", "priority": "med", "done": false, "project": "p1" },
+    { "id": "t3", "title": "Top up scooter charge", "area": "personal", "due": "2027-01-02", "priority": "low", "done": false, "project": "" },
+    { "id": "t4", "title": "Back up laptop", "area": "personal", "due": "", "priority": "low", "done": true, "project": "" }
+  ],
+  "projects": [
+    {
+      "id": "p1",
+      "name": "Store launch",
+      "area": "work",
+      "status": "active",
+      "due": "2027-02-01",
+      "steps": [
+        { "t": "Order samples", "done": true },
+        { "t": "Lock the print-ready artwork", "done": false },
+        { "t": "Build the product pages", "done": false },
+        { "t": "Soft launch to 10 people", "done": false }
+      ]
+    },
+    {
+      "id": "p2",
+      "name": "Portfolio site",
+      "area": "personal",
+      "status": "active",
+      "due": "2027-02-15",
+      "steps": [
+        { "t": "Pick three projects to show", "done": true },
+        { "t": "Write the about section", "done": false },
+        { "t": "Deploy", "done": false }
+      ]
+    }
+  ],
+  "habits": [
+    { "id": "h1", "name": "Read 20 pages", "target": 7, "log": {} },
+    { "id": "h2", "name": "Japanese 15 min", "target": 6, "log": {} },
+    { "id": "h3", "name": "Walk", "target": 5, "log": {} }
+  ],
+  "duties": [
+    { "id": "d1", "name": "Change bedsheets", "every": 7, "last": "2026-12-28" },
+    { "id": "d2", "name": "Laundry", "every": 5, "last": "2026-12-30" },
+    { "id": "d3", "name": "Back up phone photos", "every": 14, "last": "2026-12-23" }
+  ],
+  "plans": [
+    {
+      "id": "g3",
+      "title": "Clear this week",
+      "horizon": "week",
+      "items": [
+        { "t": "Plan the weekend", "done": false },
+        { "t": "Budget check", "done": true },
+        { "t": "One deep work block a day", "done": false }
+      ]
+    },
+    {
+      "id": "g1",
+      "title": "Get through finals with a real study system",
+      "horizon": "month",
+      "items": [
+        { "t": "One topic per study block", "done": true },
+        { "t": "Practice paper at the end of each subject", "done": false },
+        { "t": "Sleep before midnight on exam nights", "done": false }
+      ]
+    },
+    {
+      "id": "g2",
+      "title": "Launch the store",
+      "horizon": "year",
+      "items": [
+        { "t": "Samples in hand", "done": false },
+        { "t": "First ten orders shipped", "done": false }
+      ]
+    }
+  ],
+  "intl": [
+    { "id": "i1", "title": "Finalise 8 Italy designs", "stage": "doing", "owner": "me", "note": "Artwork is the bottleneck" },
+    { "id": "i2", "title": "Order 3 samples", "stage": "todo", "owner": "me", "note": "" },
+    { "id": "i3", "title": "Price check: 1,600 EGP per piece", "stage": "done", "owner": "me", "note": "" },
+    { "id": "i4", "title": "Pick a print supplier", "stage": "todo", "owner": "me", "note": "Ask for a woven label quote" }
+  ],
+  "finances": {
+    "weeklyBudget": 1500,
+    "entries": [
+      { "id": "f1", "date": "2026-12-31", "label": "Groceries", "amount": 240, "category": "food", "kind": "spend" },
+      { "id": "f2", "date": "2026-12-30", "label": "Scooter charge", "amount": 60, "category": "transport", "kind": "spend" },
+      { "id": "f3", "date": "2026-12-29", "label": "Coffee", "amount": 85, "category": "food", "kind": "spend" },
+      { "id": "f4", "date": "2026-12-23", "label": "Printing", "amount": 120, "category": "uni", "kind": "spend" }
+    ]
+  }
+}
