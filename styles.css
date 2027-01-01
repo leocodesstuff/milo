@@ -266,14 +266,7 @@ input[type="date"].field, input[type="time"].field { min-width: 0; }
 
 .icon-btn.mini { width: 26px; height: 26px; border-radius: 8px; font-size: 12px; }
 
-.empty {
-  padding: 26px 18px;
-  text-align: center;
-  color: var(--muted);
-  font-size: 13px;
-  border: 1px dashed var(--line-strong);
-  border-radius: 12px;
-}
+.empty { padding: 16px 0; color: var(--muted); font-size: 13px; border: 0; background: none; }
 
 /* ---------- overview ---------- */
 
@@ -911,4 +904,22 @@ a.pill { text-decoration: none; display: inline-flex; align-items: center; }
   .commit-row { flex-wrap: wrap; }
   .commit-row > div { flex: 1 1 100%; }
   .commit-row .pill, .commit-row .icon-btn { margin-left: 0; }
+}
+
+/* read-only while offline or while the Sheet is unreachable */
+.nowbar.ro { border-color: var(--line-strong); }
+.nowbar.ro .now-tag { color: var(--muted); }
+body.readonly .check,
+body.readonly .cell-btn,
+body.readonly [data-action="start-session"],
+body.readonly [data-action="commit"],
+body.readonly [data-action="uncommit"],
+body.readonly [data-action="duty-done"],
+body.readonly [data-action="toggle-topic"],
+body.readonly [data-action="clear-waiting"],
+body.readonly [data-action^="del-"],
+body.readonly [data-action^="rev-"],
+body.readonly form[data-form] button[type="submit"] {
+  opacity: 0.4;
+  pointer-events: none;
 }
