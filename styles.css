@@ -1207,3 +1207,271 @@ body.readonly form[data-form] button[type="submit"] {
   [data-theme="ultron"] .sidebar { background: #0b0609; }
   [data-theme="ultron"] body.menu-open .scrim { background: rgba(6, 2, 4, 0.62); }
 }
+
+/* ============================================================
+   tardis: the console room. deep blue, roundel walls, and the
+   dial rings turning slowly behind everything. it stays quiet:
+   the rings never go above 0.2 alpha, and they stop dead for
+   anyone who asks for reduced motion.
+   ============================================================ */
+
+:root[data-theme="tardis"] {
+  color-scheme: dark;
+  --graphite: #061020;
+  --graphite-2: #071628;
+  --panel: #0a1e33;
+  --panel-2: #0d2740;
+  --line: rgba(120, 190, 255, 0.16);
+  --line-strong: rgba(120, 190, 255, 0.34);
+  --birch: #e9f2ff;
+  --muted: #8ea8c8;
+  --cocoa: #3fa9f5;
+  --cocoa-soft: rgba(63, 169, 245, 0.14);
+  --basil: #7ee0ff;
+  --basil-soft: rgba(126, 224, 255, 0.12);
+  --danger: #ffb347;
+  --radius: 10px;
+  --shadow: 0 20px 50px -34px rgba(0, 0, 0, 0.95);
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --glass: rgba(6, 16, 32, 0.90);
+}
+
+[data-theme="tardis"] body {
+  background:
+    radial-gradient(900px 560px at 76% -12%, rgba(63, 169, 245, 0.16), transparent 62%),
+    radial-gradient(700px 420px at 2% 104%, rgba(126, 224, 255, 0.08), transparent 58%),
+    radial-gradient(circle at 50% 50%, rgba(120, 190, 255, 0.045) 0 33px, transparent 34px 70px),
+    var(--graphite);
+  background-size: auto, auto, 140px 140px, auto;
+}
+
+/* the dial rings: two sets of ticked circles, turning in opposite
+   directions at different speeds so the motion reads as a console
+   and not as a spinning disc */
+[data-theme="tardis"] body::before,
+[data-theme="tardis"] body::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  width: 160vmax;
+  height: 160vmax;
+  margin: -80vmax 0 0 -80vmax;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform;
+}
+
+[data-theme="tardis"] body::before {
+  background:
+    conic-gradient(from 0deg,
+      rgba(126, 224, 255, 0.17) 0deg 24deg, transparent 24deg 178deg,
+      rgba(126, 224, 255, 0.17) 178deg 202deg, transparent 202deg 360deg),
+    repeating-conic-gradient(from 0deg,
+      rgba(63, 169, 245, 0.21) 0deg 0.8deg, transparent 0.8deg 6deg);
+  -webkit-mask-image: radial-gradient(circle,
+    transparent 0 29.6%, #000 30% 30.6%, transparent 31% 45.6%,
+    #000 46% 46.6%, transparent 47% 62.6%, #000 63% 63.6%, transparent 64%);
+  mask-image: radial-gradient(circle,
+    transparent 0 29.6%, #000 30% 30.6%, transparent 31% 45.6%,
+    #000 46% 46.6%, transparent 47% 62.6%, #000 63% 63.6%, transparent 64%);
+  animation: tardis-turn 120s linear infinite;
+}
+
+[data-theme="tardis"] body::after {
+  background:
+    conic-gradient(from 60deg,
+      rgba(63, 169, 245, 0.15) 0deg 18deg, transparent 18deg 120deg,
+      rgba(63, 169, 245, 0.15) 120deg 138deg, transparent 138deg 240deg,
+      rgba(63, 169, 245, 0.15) 240deg 258deg, transparent 258deg 360deg),
+    repeating-conic-gradient(from 0deg,
+      rgba(126, 224, 255, 0.19) 0deg 0.7deg, transparent 0.7deg 4deg);
+  -webkit-mask-image: radial-gradient(circle,
+    transparent 0 11.6%, #000 12% 12.5%, transparent 12.9% 21.6%,
+    #000 22% 22.5%, transparent 22.9%);
+  mask-image: radial-gradient(circle,
+    transparent 0 11.6%, #000 12% 12.5%, transparent 12.9% 21.6%,
+    #000 22% 22.5%, transparent 22.9%);
+  animation: tardis-turn 74s linear infinite reverse;
+}
+
+@keyframes tardis-turn {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="tardis"] body::before,
+  [data-theme="tardis"] body::after { animation: none !important; }
+}
+
+[data-theme="tardis"] .sidebar {
+  background: linear-gradient(180deg, rgba(7, 18, 34, 0.95), rgba(7, 18, 34, 0.76));
+  border-right: 1px solid rgba(120, 190, 255, 0.20);
+}
+[data-theme="tardis"] .topbar {
+  background: linear-gradient(180deg, rgba(6, 16, 32, 0.96), rgba(6, 16, 32, 0.82));
+  border-bottom: 1px solid rgba(120, 190, 255, 0.22);
+}
+[data-theme="tardis"] .brand-name {
+  text-transform: uppercase;
+  letter-spacing: 0.30em;
+  font-family: var(--mono);
+  font-size: 14px;
+  color: #bcd9ff;
+}
+[data-theme="tardis"] .mark {
+  background: transparent;
+  border: 1.5px solid var(--cocoa);
+  border-radius: 50%;
+  box-shadow: 0 0 16px rgba(63, 169, 245, 0.45), inset 0 0 10px rgba(63, 169, 245, 0.28);
+}
+[data-theme="tardis"] .title-wrap h1 {
+  font-family: var(--mono); font-size: 15px; letter-spacing: 0.12em;
+  text-transform: uppercase; color: #cfe4ff;
+}
+
+[data-theme="tardis"] .nav button { color: var(--muted); }
+[data-theme="tardis"] .nav button:hover { background: rgba(63, 169, 245, 0.08); color: var(--birch); }
+[data-theme="tardis"] .nav button.active {
+  background: linear-gradient(90deg, rgba(63, 169, 245, 0.18), rgba(63, 169, 245, 0.02));
+  color: #f2f8ff;
+  box-shadow: inset 2px 0 0 var(--cocoa), 0 0 24px -12px rgba(63, 169, 245, 0.85);
+}
+[data-theme="tardis"] .nav .count { font-family: var(--mono); background: rgba(63, 169, 245, 0.12); }
+[data-theme="tardis"] .nav button.active .count { background: rgba(63, 169, 245, 0.26); color: #f2f8ff; }
+[data-theme="tardis"] .ghost:hover { background: rgba(63, 169, 245, 0.09); color: var(--birch); }
+
+[data-theme="tardis"] .hero {
+  background:
+    radial-gradient(520px 200px at 100% 0%, rgba(63, 169, 245, 0.18), transparent 70%),
+    linear-gradient(180deg, #0a1d33, #071426);
+  border: 1px solid rgba(120, 190, 255, 0.22);
+}
+[data-theme="tardis"] .hero h2 { color: #f4f9ff; }
+[data-theme="tardis"] .hero .daynum {
+  font-family: var(--mono); color: #9ec9f5; opacity: 0.7;
+  text-shadow: 0 0 20px rgba(63, 169, 245, 0.40);
+}
+
+[data-theme="tardis"] .section-title { color: #9dbde0; }
+[data-theme="tardis"] .section-title::after { background: linear-gradient(90deg, rgba(63, 169, 245, 0.55), transparent); }
+[data-theme="tardis"] .block-head h3 { color: #a6c2e0; }
+[data-theme="tardis"] .fold summary::before { color: var(--cocoa); }
+
+[data-theme="tardis"] .nowbar { border-color: rgba(120, 190, 255, 0.24); }
+[data-theme="tardis"] .nowbar.running { border-color: var(--cocoa); box-shadow: 0 0 0 2px var(--cocoa-soft); }
+[data-theme="tardis"] .now-tag { color: var(--cocoa); }
+
+[data-theme="tardis"] .pill { border-color: rgba(120, 190, 255, 0.26); background: rgba(63, 169, 245, 0.05); }
+[data-theme="tardis"] .pill:hover { background: rgba(63, 169, 245, 0.12); }
+[data-theme="tardis"] .pill.primary {
+  background: linear-gradient(160deg, #4fb4ff, #1f6fb8);
+  border-color: transparent; color: #03111f;
+  box-shadow: 0 0 22px -8px rgba(63, 169, 245, 0.9);
+}
+[data-theme="tardis"] .icon-btn { border-color: rgba(120, 190, 255, 0.22); background: rgba(63, 169, 245, 0.04); }
+[data-theme="tardis"] .icon-btn:hover { background: rgba(63, 169, 245, 0.12); }
+
+[data-theme="tardis"] .bar { background: rgba(63, 169, 245, 0.10); }
+[data-theme="tardis"] .bar > span {
+  background: linear-gradient(90deg, #1f6fb8, #4fb4ff);
+  box-shadow: 0 0 14px rgba(63, 169, 245, 0.45);
+}
+[data-theme="tardis"] .bar.basil > span {
+  background: linear-gradient(90deg, #2a9bb8, #7ee0ff);
+  box-shadow: 0 0 14px rgba(126, 224, 255, 0.35);
+}
+
+[data-theme="tardis"] .check:hover { border-color: var(--cocoa); }
+[data-theme="tardis"] .check.on,
+[data-theme="tardis"] .cell-btn.on {
+  background: var(--cocoa); border-color: var(--cocoa); color: #03111f;
+  box-shadow: 0 0 16px -4px rgba(63, 169, 245, 0.85);
+}
+[data-theme="tardis"] .cell-btn:hover { background: rgba(63, 169, 245, 0.16); }
+
+[data-theme="tardis"] .tag {
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid rgba(120, 190, 255, 0.20);
+  background: rgba(63, 169, 245, 0.07);
+  color: #a9d0f5;
+}
+[data-theme="tardis"] .tag.uni { background: rgba(126, 224, 255, 0.11); color: #b6ecff; border-color: rgba(126, 224, 255, 0.28); }
+[data-theme="tardis"] .tag.work { background: rgba(63, 169, 245, 0.14); color: #c4e3ff; border-color: rgba(63, 169, 245, 0.30); }
+[data-theme="tardis"] .tag.personal,
+[data-theme="tardis"] .tag.low { background: rgba(63, 169, 245, 0.05); color: #8fa9c8; }
+[data-theme="tardis"] .tag.high { background: rgba(255, 179, 71, 0.14); color: #ffd9a3; border-color: rgba(255, 179, 71, 0.32); }
+[data-theme="tardis"] .tag.med { background: rgba(63, 169, 245, 0.11); color: #c4e3ff; border-color: rgba(63, 169, 245, 0.24); }
+[data-theme="tardis"] .tag.done { background: rgba(126, 224, 255, 0.12); color: #b6ecff; }
+
+[data-theme="tardis"] .field {
+  background: rgba(5, 14, 27, 0.74);
+  border-color: rgba(120, 190, 255, 0.24);
+}
+[data-theme="tardis"] .field::placeholder { color: rgba(142, 168, 200, 0.8); }
+[data-theme="tardis"] .field:focus {
+  border-color: rgba(63, 169, 245, 0.65);
+  background: rgba(5, 14, 27, 0.92);
+  box-shadow: 0 0 0 3px rgba(63, 169, 245, 0.12);
+}
+[data-theme="tardis"] .empty { border-color: rgba(120, 190, 255, 0.22); }
+
+[data-theme="tardis"] .cal-grid { background: rgba(120, 190, 255, 0.12); }
+[data-theme="tardis"] .cal-cell.out { background: rgba(6, 16, 32, 0.74); }
+[data-theme="tardis"] .cal-cell.today .num {
+  background: var(--cocoa); color: #03111f;
+  box-shadow: 0 0 16px -4px rgba(63, 169, 245, 0.9);
+}
+[data-theme="tardis"] .cal-chip { background: rgba(63, 169, 245, 0.15); color: #c4e3ff; }
+[data-theme="tardis"] .cal-chip.uni { background: rgba(126, 224, 255, 0.15); color: #b6ecff; }
+
+[data-theme="tardis"] .tabs { background: rgba(63, 169, 245, 0.06); border-color: rgba(120, 190, 255, 0.22); }
+[data-theme="tardis"] .tabs button.active { background: rgba(63, 169, 245, 0.18); color: #f2f8ff; }
+[data-theme="tardis"] .col { background: rgba(6, 17, 32, 0.55); }
+[data-theme="tardis"] .chart .col-bar i {
+  background: linear-gradient(180deg, #4fb4ff, #17456e);
+  box-shadow: 0 0 18px -8px rgba(63, 169, 245, 0.9);
+}
+[data-theme="tardis"] .chart .col-bar.over i { background: linear-gradient(180deg, #ffb347, #8c6428); }
+
+[data-theme="tardis"] .palette-box {
+  background: #081a2e;
+  border-color: rgba(120, 190, 255, 0.32);
+  box-shadow: 0 0 0 1px rgba(63, 169, 245, 0.08), 0 40px 90px -40px #000;
+}
+[data-theme="tardis"] .overlay { background: rgba(3, 9, 18, 0.74); }
+[data-theme="tardis"] .palette-list button.active,
+[data-theme="tardis"] .palette-list button:hover { background: rgba(63, 169, 245, 0.13); }
+[data-theme="tardis"] .toast {
+  background: #0a1d33; border-color: rgba(120, 190, 255, 0.36);
+  box-shadow: 0 0 26px -10px rgba(63, 169, 245, 0.7);
+}
+[data-theme="tardis"] .tabbar { border-top: 1px solid rgba(120, 190, 255, 0.22); }
+[data-theme="tardis"] .tabbar button.active svg { color: var(--cocoa); }
+[data-theme="tardis"] .tabbar .dot { background: var(--cocoa); color: #03111f; }
+
+[data-theme="tardis"] .theme-tile.on { box-shadow: 0 0 0 2px var(--cocoa-soft); }
+
+[data-theme="tardis"] .tiny,
+[data-theme="tardis"] .section-title,
+[data-theme="tardis"] .stat .label,
+[data-theme="tardis"] .agenda-time,
+[data-theme="tardis"] .cal-dow,
+[data-theme="tardis"] .habit-table th,
+[data-theme="tardis"] .col h5,
+[data-theme="tardis"] .streak,
+[data-theme="tardis"] .spend-row .amt,
+[data-theme="tardis"] kbd { font-family: var(--mono); }
+
+.swatch[data-theme="tardis"] i {
+  background: linear-gradient(135deg, #061020 0 34%, #3fa9f5 34% 67%, #7ee0ff 67%);
+}
+
+@media (max-width: 760px) {
+  [data-theme="tardis"] .sidebar { background: #071224; }
+  [data-theme="tardis"] body.menu-open .scrim { background: rgba(3, 9, 18, 0.64); }
+  [data-theme="tardis"] body::before { animation-duration: 200s; }
+}
