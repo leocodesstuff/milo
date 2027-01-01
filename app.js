@@ -15,7 +15,19 @@ var ICONS = {
   finances: '<path d="M4 19.5V5"/><path d="M4 19.5h16"/><path d="M8.5 16v-4M13 16V8M17.5 16v-6"/>',
   settings: '<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.87-.34 1.7 1.7 0 00-1 1.55V21a2 2 0 11-4 0v-.09a1.7 1.7 0 00-1.1-1.55 1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.7 1.7 0 004.6 15a1.7 1.7 0 00-1.55-1H3a2 2 0 110-4h.09A1.7 1.7 0 004.6 9a1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06A1.7 1.7 0 009 4.6h.09A1.7 1.7 0 0010.1 3V3a2 2 0 114 0v.09a1.7 1.7 0 001 1.55 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06A1.7 1.7 0 0019.4 9v.09a1.7 1.7 0 001.55 1H21a2 2 0 110 4h-.09a1.7 1.7 0 00-1.51 1z"/>',
   inbox: '<path d="M21 11.5a8.4 8.4 0 01-9 8.4 9.3 9.3 0 01-3.3-.6L4 21l1.7-4.3A8.3 8.3 0 013.6 11.5a8.4 8.4 0 019-8.4 8.4 8.4 0 018.4 8.4z"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>'
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  filterOpen: '<circle cx="12" cy="12" r="8"/>',
+  filterAll: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  filterDone: '<path d="M4.5 12.5l4.5 4.5L19.5 6.5"/>',
+  filterParked: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
+  uni: '<path d="M3 9.2l9-4.7 9 4.7-9 4.7-9-4.7z"/><path d="M7.2 11.4v4.6c0 1.4 2.1 2.5 4.8 2.5s4.8-1.1 4.8-2.5v-4.6"/>',
+  work: '<rect x="3" y="7.5" width="18" height="12" rx="2"/><path d="M9 7.5V6a2 2 0 012-2h2a2 2 0 012 2v1.5"/>',
+  personal: '<circle cx="12" cy="8.5" r="3.6"/><path d="M5.2 20c1.2-3.3 3.8-4.9 6.8-4.9s5.6 1.6 6.8 4.9"/>',
+  pomodoro: '<circle cx="12" cy="13.4" r="7.2"/><path d="M12 10v3.4l2.6 1.7"/><path d="M9.2 2.8h5.6"/>',
+  flag: '<path d="M6 3.2v17.6"/><path d="M6 4.6h11l-2.2 3.2L17 11H6z"/>',
+  folder: '<path d="M3 7.5A2 2 0 015 5.5h3.6l2 2H19a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+  repeat: '<path d="M4 9.5A5.5 5.5 0 019.5 4H18"/><path d="M15.2 1.8L18.4 4l-3.2 2.2"/><path d="M20 14.5A5.5 5.5 0 0114.5 20H6"/><path d="M8.8 17.8L5.6 20l3.2 2.2"/>',
+  loop: '<path d="M20 12a8 8 0 11-2.7-6"/><path d="M20 3.5V9h-5.5"/>'
 };
 
 var VIEWS = [
@@ -220,6 +232,8 @@ function normalize(d) {
   s.sessions = Array.isArray(s.sessions) ? s.sessions : [];
   s.finals = Array.isArray(s.finals) ? s.finals : [];
   s.session = s.session && typeof s.session === 'object' ? s.session : null;
+  s.pomo = s.pomo && typeof s.pomo === 'object' ? s.pomo : null;
+  s.pomoDone = s.pomoDone && typeof s.pomoDone === 'object' ? s.pomoDone : {};
   s.reward = typeof s.reward === 'string' ? s.reward : '';
   s.lastReview = typeof s.lastReview === 'string' ? s.lastReview : '';
   s.habits.forEach(function (h) { h.allow = Math.max(0, Math.min(7, Number(h.allow || 0))); });
@@ -739,7 +753,7 @@ function applySheetArea(area, rows) {
       else if (k === 'reward') state.reward = v;
       else if (k === 'lastreview' || k === 'last review') state.lastReview = v;
       else if (k === 'theme') {
-        if (/^(graphite|sage|jarvis|ultron|tardis)$/.test(v.toLowerCase())) applyTheme(v.toLowerCase());
+        if (/^(graphite|sage|jarvis|ultron|tardis|snicket)$/.test(v.toLowerCase())) applyTheme(v.toLowerCase());
       }
     });
     state.pushed.weeklyBudget = Number(state.weeklyBudget);
@@ -995,8 +1009,20 @@ var THEMES = [
   ['sage', 'Sage', '#24262a', '#e7ebe4', '#8fae74', '#24262a'],
   ['jarvis', 'Jarvis', '#04080b', '#04080b', '#35d6ff', '#4ce0c0'],
   ['ultron', 'Ultron', '#0a0507', '#0a0507', '#ff2d47', '#ff8a3d'],
-  ['tardis', 'TARDIS', '#061020', '#061020', '#3fa9f5', '#7ee0ff']
+  ['tardis', 'TARDIS', '#061020', '#061020', '#3fa9f5', '#7ee0ff'],
+  ['snicket', 'Snicket', '#e7dcc3', '#e7dcc3', '#9e2b25', '#2b2118']
 ];
+
+/* one small icon per theme, so the tab matches what the app looks like.
+   drawn here rather than shipped as files: it follows the theme colours. */
+function themeIcon(t) {
+  var glyph = t[0] === 'snicket'
+    ? '<path d="M11 32q21-15 42 0-21 15-42 0z" fill="none" stroke="' + t[4] + '" stroke-width="3.2"/>' +
+      '<circle cx="32" cy="32" r="6.2" fill="' + t[4] + '"/>'
+    : '<path d="M32 15l17 17-17 17-17-17z" fill="' + t[4] + '"/>';
+  return 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="13" fill="' + t[2] + '"/>' + glyph + '</svg>');
+}
 
 function applyTheme(name) {
   var pick = THEMES[0][0];
@@ -1004,7 +1030,12 @@ function applyTheme(name) {
   document.documentElement.setAttribute('data-theme', pick);
   if (state) state.theme = pick;
   var meta = document.querySelector('meta[name=theme-color]');
-  THEMES.forEach(function (t) { if (t[0] === pick && meta) meta.setAttribute('content', t[2]); });
+  THEMES.forEach(function (t) {
+    if (t[0] !== pick) return;
+    if (meta) meta.setAttribute('content', t[2]);
+    var fav = document.getElementById('favicon');
+    if (fav) { fav.setAttribute('type', 'image/svg+xml'); fav.setAttribute('href', themeIcon(t)); }
+  });
   var btns = document.querySelectorAll('.theme-tile, .swatch');
   for (var i = 0; i < btns.length; i++) {
     var on = btns[i].getAttribute('data-theme') === pick;
@@ -1640,9 +1671,11 @@ function render_tasks() {
   var done = state.tasks.filter(function (x) { return x.done; }).length;
   var pct = total ? Math.round(done / total * 100) : 0;
 
+  var chipIcons = { open: 'filterOpen', all: 'filterAll', done: 'filterDone', parked: 'filterParked', uni: 'uni', work: 'work', personal: 'personal' };
   var chips = [['open', 'Open'], ['all', 'All'], ['done', 'Done'], ['parked', 'Parked'], ['uni', 'Uni'], ['work', 'Work'], ['personal', 'Personal']]
     .map(function (c) {
-      return '<button class="pill small ' + (filter === c[0] ? 'primary' : '') + '" data-action="filter-tasks" data-filter="' + c[0] + '">' + c[1] + '</button>';
+      return '<button class="pill small chip ' + (filter === c[0] ? 'primary' : '') + '" data-action="filter-tasks" data-filter="' + c[0] + '">' +
+        '<span class="chip-ic">' + icon(chipIcons[c[0]]) + '</span>' + c[1] + '</button>';
     }).join(' ');
 
   var body = list.length ? list.map(line).join('') : '<div class="empty">Nothing here. Add a task above or switch the filter.</div>';
@@ -1713,7 +1746,7 @@ function render_projects() {
     var openTasksHere = state.tasks.filter(function (t) { return t.project === p.id && !t.done; }).length;
     return '<div class="card card-pad">' +
       '<div class="proj-head">' +
-        '<div style="flex:1;min-width:0"><h4>' + esc(p.name) + '</h4>' +
+        '<div style="flex:1;min-width:0"><h4><span class="row-ic">' + icon('folder') + '</span>' + esc(p.name) + '</h4>' +
           '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' +
             (p.area ? '<span class="tag ' + esc(p.area) + '">' + esc(p.area) + '</span>' : '') +
             '<span class="tag">' + esc(p.status || 'active') + '</span>' +
@@ -1837,7 +1870,7 @@ function render_habits() {
     var spareText = !tracked ? 'not tracked yet' : spare > 0 ? spare + ' left' : spare === 0 ? 'none left' : (0 - spare) + ' over';
     var streak = habitStreak(h);
     return '<tr>' +
-      '<td class="name">' + esc(h.name) +
+      '<td class="name"><span class="row-ic">' + icon('loop') + '</span>' + esc(h.name) +
         (streak > 1 ? '<div class="tiny muted">' + streak + ' days in a row</div>' : '') + '</td>' + cells +
       '<td><span class="streak ' + (wk.done >= wk.target ? 'tag done' : '') + '">' + wk.done + '/' + wk.target + '</span></td>' +
       '<td><span class="tiny ' + (!tracked || wk.kept ? 'muted' : 'warn') + '">' + spareText + '</span></td>' +
@@ -1902,7 +1935,7 @@ function render_duties() {
     var days = diffDays(next, t);
     var when = overdue ? (days === 0 ? 'due today' : Math.abs(days) + ' day' + (Math.abs(days) === 1 ? '' : 's') + ' overdue') : 'in ' + days + ' day' + (days === 1 ? '' : 's');
     return '<div class="duty ' + (overdue ? 'overdue' : '') + '">' +
-      '<div style="flex:1;min-width:0"><div class="title">' + esc(x.name) + '</div>' +
+      '<div style="flex:1;min-width:0"><div class="title"><span class="row-ic">' + icon('repeat') + '</span>' + esc(x.name) + '</div>' +
       '<div class="due">every ' + esc(x.every) + ' day' + (Number(x.every) === 1 ? '' : 's') + ' · ' + esc(when) + '</div></div>' +
       '<span class="tag ' + (overdue ? 'high' : '') + '">' + esc(fmtShort(next)) + '</span>' +
       '<button class="pill small ' + (overdue ? 'primary' : '') + '" data-action="duty-done" data-id="' + esc(x.id) + '">Done</button>' +
@@ -1945,7 +1978,8 @@ FORMS.duty = function (f) {
 function render_plans() {
   var horizons = [['week', 'This week'], ['month', 'This month'], ['year', 'This year']];
   var tabs = '<div class="tabs">' + horizons.map(function (h) {
-    return '<button data-action="plan-horizon" data-h="' + h[0] + '" class="' + (ui.planHorizon === h[0] ? 'active' : '') + '">' + h[1] + '</button>';
+    return '<button data-action="plan-horizon" data-h="' + h[0] + '" class="' + (ui.planHorizon === h[0] ? 'active' : '') + '">' +
+      '<span class="chip-ic">' + icon('flag') + '</span>' + h[1] + '</button>';
   }).join('') + '</div>';
 
   var goals = state.plans.filter(function (g) { return (g.horizon || 'week') === ui.planHorizon; });
@@ -2469,6 +2503,76 @@ function fmtClock(ms) {
   return Math.floor(s / 60) + ':' + pad2(s % 60);
 }
 
+
+/* ---- pomodoro ----
+   separate from the session runner on purpose: a session is "work until the
+   checkpoint", a pomodoro is a fixed 25 on, 5 off. it keeps its own count for
+   the day and never writes to the Sheet, so nothing he did not ask for lands
+   in Sessions. */
+
+var POMO_WORK = 25;
+var POMO_BREAK = 5;
+
+function pomoDoneToday() {
+  var k = todayISO();
+  return Number((state.pomoDone || {})[k] || 0);
+}
+
+function startPomo(taskId) {
+  var x = taskId ? taskById(taskId) : null;
+  state.pomo = {
+    task: x ? x.id : '',
+    title: x ? x.title : 'Focus',
+    phase: 'work',
+    started: Date.now(),
+    work: POMO_WORK,
+    break: POMO_BREAK
+  };
+  save(); render();
+  toast('Pomodoro started. ' + POMO_WORK + ' minutes.');
+}
+
+function pomoLeftMs() {
+  var p = state.pomo;
+  if (!p) return null;
+  var mins = p.phase === 'work' ? Number(p.work || POMO_WORK) : Number(p.break || POMO_BREAK);
+  return p.started + mins * 60000 - Date.now();
+}
+
+function pomoNext() {
+  var p = state.pomo;
+  if (!p) return;
+  if (p.phase === 'work') {
+    var k = todayISO();
+    state.pomoDone = state.pomoDone || {};
+    state.pomoDone[k] = Number(state.pomoDone[k] || 0) + 1;
+    p.phase = 'break';
+    p.started = Date.now();
+    save(); render();
+    toast('Pomodoro ' + state.pomoDone[k] + ' done. Break for ' + (p.break || POMO_BREAK) + ' minutes.');
+    return;
+  }
+  state.pomo = null;
+  save(); render();
+  toast('Break over. Back to it.');
+}
+
+function pomoBar() {
+  var p = state.pomo;
+  if (!p) return '';
+  var left = pomoLeftMs();
+  var work = p.phase === 'work';
+  return '<div class="nowbar running pomo">' +
+    '<span class="now-tag">' + (work ? 'Focus' : 'Break') + '</span>' +
+    '<div class="now-body"><div class="now-title">' + esc(p.title) + '</div>' +
+      '<div class="now-sub">' + (work ? POMO_WORK + ' min focus' : POMO_BREAK + ' min break') +
+      ' \u00b7 ' + pomoDoneToday() + ' done today</div></div>' +
+    '<span class="pill small" id="pomoClock">' + (left > 0 ? fmtClock(left) : '0:00') + '</span>' +
+    '<button class="pill small" data-action="pomo-skip">' + (work ? 'Break' : 'Done') + '</button>' +
+    '<button class="pill small primary" data-action="pomo-stop">Stop</button>' +
+    '</div>';
+}
+
 /* ---- session runner ---- */
 
 function startSession(id) {
@@ -2502,6 +2606,7 @@ ACTIONS['retry-read'] = function () { loadSheet(); };
 
 /* the one thing he is meant to be doing now, pinned above every view */
 function nowBar() {
+  if (state.pomo) return pomoBar();
   if (state.session) return sessionBar();
   if (ui.view === 'overview') return ''; /* Today is the anchor there, no need to say it twice */
   var t = todayISO();
@@ -2513,6 +2618,7 @@ function nowBar() {
       '<div class="now-body"><div class="now-title">' + esc(x.title) + '</div>' +
         '<div class="now-sub">' + (x.next ? esc(x.next) : 'no first step yet, open it') +
         (x.est ? ' \u00b7 ' + fmtMin(x.est) : '') + '</div></div>' +
+      '<button class="pill small" data-action="start-pomo" data-id="' + esc(x.id) + '" title="25 minute pomodoro">' + icon('pomodoro') + '25</button>' +
       '<button class="pill primary" data-action="start-session" data-id="' + esc(x.id) + '">Start</button>' +
       '</div>';
   }
@@ -2527,6 +2633,7 @@ function nowBar() {
       '<span class="now-tag">Next</span>' +
       '<div class="now-body"><div class="now-title">' + esc(soon.title) + '</div>' +
         '<div class="now-sub">' + esc(soon.start || '') + (soon.end ? '\u2013' + esc(soon.end) : '') + ' today</div></div>' +
+      '<button class="pill small" data-action="start-pomo" title="25 minute pomodoro">' + icon('pomodoro') + '25</button>' +
       '<button class="pill" data-action="nav" data-view="calendar">Day</button>' +
       '</div>';
   }
@@ -2534,6 +2641,7 @@ function nowBar() {
     '<span class="now-tag">Today</span>' +
     '<div class="now-body"><div class="now-title">Nothing committed yet</div>' +
       '<div class="now-sub">Three things, decided. Everything else waits.</div></div>' +
+    '<button class="pill small" data-action="start-pomo" title="25 minute pomodoro">' + icon('pomodoro') + '25</button>' +
     '<button class="pill primary" data-action="nav" data-view="overview">Pick three</button>' +
     '</div>';
 }
@@ -2573,7 +2681,14 @@ function endSession(outcome) {
   toast(outcome === 'done' ? mins + ' min logged. Reward: ' + (s.reward || 'coffee') : 'Stopped after ' + mins + ' min');
 }
 setInterval(function () {
-  if (!state || !state.session) return;
+  if (!state) return;
+  if (state.pomo) {
+    var pl = pomoLeftMs();
+    var pEl = document.getElementById('pomoClock');
+    if (pl > 0) { if (pEl) pEl.textContent = fmtClock(pl); }
+    else pomoNext();
+  }
+  if (!state.session) return;
   var el = document.getElementById('sessClock');
   if (!el) return;
   var left = sessionLeftMs();
@@ -2582,6 +2697,13 @@ setInterval(function () {
 }, 1000);
 
 ACTIONS['start-session'] = function (el) { startSession(el.dataset.id); };
+ACTIONS['start-pomo'] = function (el) { startPomo(el.dataset.id); };
+ACTIONS['pomo-skip'] = function () { pomoNext(); };
+ACTIONS['pomo-stop'] = function () {
+  var p = state.pomo;
+  state.pomo = null; save(); render();
+  toast(p && p.phase === 'work' ? 'Pomodoro stopped' : 'Break skipped');
+};
 ACTIONS['sess-done'] = function () { endSession('done'); };
 ACTIONS['sess-stop'] = function () { endSession('stopped'); };
 ACTIONS['sess-more'] = function () { state.session.round = (state.session.round || 1) + 1; save(); render(); };
