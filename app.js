@@ -13,6 +13,7 @@ var ICONS = {
   plans: '<path d="M6 3v18"/><path d="M6 4.5h11l-2.2 3.2L17 11H6z"/>',
   intl: '<path d="M3.5 9.5L12 4l8.5 5.5v9a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/><path d="M9.5 20.5v-7h5v7"/>',
   finances: '<path d="M4 19.5V5"/><path d="M4 19.5h16"/><path d="M8.5 16v-4M13 16V8M17.5 16v-6"/>',
+  settings: '<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.87-.34 1.7 1.7 0 00-1 1.55V21a2 2 0 11-4 0v-.09a1.7 1.7 0 00-1.1-1.55 1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.7 1.7 0 004.6 15a1.7 1.7 0 00-1.55-1H3a2 2 0 110-4h.09A1.7 1.7 0 004.6 9a1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06A1.7 1.7 0 009 4.6h.09A1.7 1.7 0 0010.1 3V3a2 2 0 114 0v.09a1.7 1.7 0 001 1.55 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06A1.7 1.7 0 0019.4 9v.09a1.7 1.7 0 001.55 1H21a2 2 0 110 4h-.09a1.7 1.7 0 00-1.51 1z"/>',
   inbox: '<path d="M21 11.5a8.4 8.4 0 01-9 8.4 9.3 9.3 0 01-3.3-.6L4 21l1.7-4.3A8.3 8.3 0 013.6 11.5a8.4 8.4 0 019-8.4 8.4 8.4 0 018.4 8.4z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>'
 };
@@ -27,7 +28,8 @@ var VIEWS = [
   { id: 'duties', label: 'Duties', sub: 'Repeating obligations' },
   { id: 'plans', label: 'Plans', sub: 'Goals and milestones' },
   { id: 'intl', label: 'INTL', sub: 'Store launch board' },
-  { id: 'finances', label: 'Finances', sub: 'Budget and spending' }
+  { id: 'finances', label: 'Finances', sub: 'Budget and spending' },
+  { id: 'settings', label: 'Settings', sub: 'Name, money, script and theme' }
 ];
 
 /* ---------- date helpers ---------- */
@@ -663,8 +665,18 @@ function applySheetArea(area, rows) {
       else if (k === 'scripturl' || k === 'script url') {
         if (/^https:\/\/script\.google\.com\//.test(v)) state.scriptUrl = v;
       }
+      else if (k === 'theme') {
+        if (/^(graphite|jarvis)$/.test(v.toLowerCase())) applyTheme(v.toLowerCase());
+      }
     });
     state.pushed.weeklyBudget = Number(state.weeklyBudget);
+    state.pushed.settings = {
+      name: String(state.name || ''),
+      currency: String(state.currency || ''),
+      weeklyBudget: String(state.weeklyBudget || 0),
+      scriptUrl: String(state.scriptUrl || ''),
+      theme: String(state.theme || 'graphite')
+    };
     return;
   }
 
@@ -971,9 +983,21 @@ function pendingChanges() {
       if (!live[id]) out.push({ op: 'delete', area: area, tab: WRITE_TABS[area], id: id });
     });
   });
-  if (state.pushed && state.pushed.weeklyBudget !== undefined &&
-      Number(state.pushed.weeklyBudget) !== Number(state.weeklyBudget)) {
-    out.push({ op: 'setting', tab: 'Settings', key: 'weeklyBudget', value: String(state.weeklyBudget) });
+  var settingsNow = {
+    name: String(state.name || ''),
+    currency: String(state.currency || ''),
+    weeklyBudget: String(state.weeklyBudget || 0),
+    scriptUrl: String(state.scriptUrl || ''),
+    theme: String(state.theme || 'graphite')
+  };
+  var settingsOld = (state.pushed && state.pushed.settings) || null;
+  if (settingsOld) {
+    Object.keys(settingsNow).forEach(function (k) {
+      var was = settingsOld[k] === undefined ? '' : String(settingsOld[k]);
+      if (was !== settingsNow[k]) {
+        out.push({ op: 'setting', tab: 'Settings', key: k, value: settingsNow[k] });
+      }
+    });
   }
   return out;
 }
@@ -1023,7 +1047,9 @@ function flushOutbox() {
         if (c.op === 'delete') {
           if (state.pushed[c.area]) delete state.pushed[c.area][c.id];
         } else if (c.op === 'setting') {
-          state.pushed.weeklyBudget = Number(c.value);
+          state.pushed.settings = state.pushed.settings || {};
+          state.pushed.settings[c.key] = String(c.value);
+          if (c.key === 'weeklyBudget') state.pushed.weeklyBudget = Number(c.value);
         } else {
           state.pushed[c.area] = state.pushed[c.area] || {};
           state.pushed[c.area][c.id] = c.values;
@@ -1915,3 +1941,99 @@ FORMS.budget = function (f) {
   save(); render(); toast('Budget set to ' + v + ' ' + state.currency);
 };
 
+
+
+/* ---------- settings ----------
+   Name, currency, weekly budget, script link and theme, edited here instead of
+   in the Sheet. They land in the Settings tab (key / value rows) through the
+   same queue as everything else. */
+
+var CURRENCIES = ['EGP', 'USD', 'EUR', 'GBP', 'AED', 'SAR'];
+
+function render_settings() {
+  var cur = String(state.currency || 'EGP');
+  var list = CURRENCIES.indexOf(cur) === -1 ? CURRENCIES.concat([cur]) : CURRENCIES;
+  var options = list.map(function (c) {
+    return '<option value="' + esc(c) + '"' + (c === cur ? ' selected' : '') + '>' + esc(c) + '</option>';
+  }).join('');
+
+  var swatches = THEMES.map(function (t) {
+    var on = (state.theme || 'graphite') === t[0];
+    return '<button type="button" class="swatch big' + (on ? ' on' : '') + '" data-action="theme" data-theme="' + t[0] +
+      '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(t[1]) + '"><i></i></button>' +
+      '<span class="tiny muted" style="margin-left:8px">' + esc(t[1]) + '</span>';
+  }).join('<span style="display:inline-block;width:18px"></span>');
+
+  var queued = (state.outbox || []).length;
+  var where = sheetState.ok
+    ? sheetState.tabs + ' tabs read at ' + sheetClock() + (sheetState.missing ? ', ' + sheetState.missing.split(',').length + ' missing' : '')
+    : 'not reachable from here';
+  var sync = state.scriptUrl
+    ? (queued ? queued + ' change' + (queued === 1 ? '' : 's') + ' waiting to send' : 'everything saved')
+    : 'no script link yet, so changes stay on this device';
+
+  return '' +
+    '<div class="grid cols-2" style="align-items:start">' +
+      '<div class="card card-pad">' +
+        '<h3 style="font-size:15px;margin-bottom:2px">Your details</h3>' +
+        '<p class="tiny muted" style="margin-bottom:14px">Saved to the Settings tab of the Sheet.</p>' +
+        '<form data-form="settings">' +
+          '<label class="tiny muted" for="setName">Name</label>' +
+          '<input class="field" id="setName" name="name" value="' + esc(state.name || '') + '" placeholder="Your name">' +
+          '<label class="tiny muted" for="setCur" style="display:block;margin-top:12px">Currency</label>' +
+          '<select class="field" id="setCur" name="currency">' + options + '</select>' +
+          '<label class="tiny muted" for="setBudget" style="display:block;margin-top:12px">Weekly budget</label>' +
+          '<input class="field" id="setBudget" name="weeklyBudget" type="number" min="0" step="50" value="' + Math.round(Number(state.weeklyBudget || 0)) + '">' +
+          '<p class="tiny muted" style="margin-top:6px">The week runs Saturday to Friday.</p>' +
+          '<label class="tiny muted" for="setUrl" style="display:block;margin-top:12px">Apps Script link</label>' +
+          '<input class="field" id="setUrl" name="scriptUrl" value="' + esc(state.scriptUrl || '') + '" placeholder="https://script.google.com/macros/s/.../exec">' +
+          '<p class="tiny muted" style="margin-top:6px">This is what lets the page write back to the Sheet. Leave it empty to keep everything on this device.</p>' +
+          '<button class="pill primary" type="submit" style="margin-top:14px">Save settings</button>' +
+        '</form>' +
+      '</div>' +
+      '<div class="card card-pad">' +
+        '<h3 style="font-size:15px;margin-bottom:10px">Theme</h3>' +
+        '<div class="row" style="align-items:center">' + swatches + '</div>' +
+        '<h3 style="font-size:15px;margin:20px 0 8px">Sheet</h3>' +
+        '<p class="tiny muted">Reading: ' + esc(where) + '</p>' +
+        '<p class="tiny muted" style="margin-top:4px">Writing: ' + esc(sync) + '</p>' +
+        '<div class="row" style="margin-top:12px">' +
+          '<button class="pill small" data-action="flush-now">Send now</button>' +
+          '<button class="pill small" data-action="sheet-refresh">Re-read the Sheet</button>' +
+          '<a class="pill small" href="https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/edit" target="_blank" rel="noopener">Open the Sheet</a>' +
+        '</div>' +
+        '<p class="tiny muted" style="margin-top:14px">The Sheet is the store. This page is a window on it, and anything you change here is queued and sent when the script answers.</p>' +
+      '</div>' +
+    '</div>';
+}
+
+FORMS.settings = function (f) {
+  var d = new FormData(f);
+  var name = String(d.get('name') || '').trim();
+  var currency = String(d.get('currency') || '').trim().toUpperCase();
+  var budget = Number(d.get('weeklyBudget'));
+  var url = String(d.get('scriptUrl') || '').trim();
+  if (url && !/^https:\/\/script\.google\.com\//.test(url)) {
+    toast('That does not look like an Apps Script link');
+    return;
+  }
+  var changed = [];
+  if (name && name !== state.name) { state.name = name; changed.push('name'); }
+  if (currency && currency !== state.currency) { state.currency = currency; changed.push('currency'); }
+  if (!isNaN(budget) && budget !== Number(state.weeklyBudget || 0)) {
+    state.weeklyBudget = budget;
+    state.finances.weeklyBudget = budget;
+    changed.push('budget');
+  }
+  if (url !== state.scriptUrl) { state.scriptUrl = url; changed.push('script link'); }
+  save();
+  render();
+  toast(changed.length ? 'Saved: ' + changed.join(', ') : 'Nothing changed');
+};
+
+ACTIONS['flush-now'] = function () {
+  if (!state.scriptUrl) { toast('Add the Apps Script link first'); return; }
+  if (!state.outbox || !state.outbox.length) { toast('Nothing waiting to send'); return; }
+  flushOutbox();
+  toast('Sending\u2026');
+};
