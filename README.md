@@ -72,6 +72,27 @@ Five, switched from Settings, Theme. Each is a block of CSS variables plus a han
 
 `diamond` is the default: it is the app icon turned into a theme (the `#191A1C` tile, one white diamond, white and grey only), and it is what a visitor with no saved theme gets. Adding a theme is one line in `THEMES` in `app.js` (name, status-bar colour, three strip colours) plus its CSS block. The tiles in Settings are generated from that list, so the section grows on its own, and the browser tab icon is drawn from the same three colours, so it follows the theme you pick.
 
+## Moving around: the wheel
+
+There is no sidebar any more. Everything it held lives in one wheel that opens where you point:
+
+- **Right-click anywhere** on a computer, or press **w**, or click the diamond button in the bottom-left corner.
+- **On a phone**, press and hold anywhere, or tap **All** in the bar at the bottom. The wheel opens under your thumb.
+- **Drag** the wheel to spin it, **tap** a spoke to go there. Arrow keys turn it, Enter takes the highlighted one, Esc closes it.
+- **f** goes straight to the timer, **Ctrl K** is still the quick jump.
+
+The tab bar along the bottom keeps Overview, Focus, Tasks and Calendar one tap away, so a phone never has to know the wheel exists to reach the main screens.
+
+## Focus: a real timer
+
+The Focus page is a pomodoro that belongs to the app rather than a pill in the corner: a ring you can read across the room, start, pause, reset and skip, your own focus and break lengths, a long break every fourth session, a task picker, today's count and minutes, and the last seven days. A running timer still shows in the strip above every other page, and it is remembered across a reload.
+
+Nothing about it is written to the Sheet: the count lives in the browser with the rest of the state, so a pomodoro never puts a row in Sessions that you did not ask for.
+
+## The strip along the top
+
+Clock, the next thing on today's calendar, the running timer and the Sheet's state, all live. The Sheet is re-read every 15 minutes while the page is open, and again when you come back to the tab if it has been away that long. It never re-reads while you are typing into a form.
+
 The home-screen icon is fixed at install time by the browser. A page cannot change it afterwards, so the one it installs with is the one it keeps.
 
 ## Offline
@@ -97,9 +118,9 @@ So: edit a file in the Drive folder, wait up to five minutes, reload the app. An
 
 | File | What it is |
 | --- | --- |
-| `index.html` | The page. Sets the theme before the first paint so there is no flash. |
+| `index.html` | The page: top strip, the wheel's mount point, the tab bar. Sets the theme before the first paint so there is no flash. |
 | `app.js` | Everything the app does: reading the Sheet, rendering, the write queue. |
-| `styles.css` | Layout and every theme, including `diamond`. |
+| `styles.css` | Layout, the wheel, the timer and every theme, including `diamond`. |
 | `manifest.json` | Name, icons, colours for the installed app. |
 | `sw.js` | Minimal service worker, network only. |
 | `milo-apps-script.gs` | Lives in the Sheet, not on the site. Reads and writes the tabs, deploys the folder. |
