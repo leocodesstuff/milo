@@ -28,11 +28,17 @@ var ICONS = {
   folder: '<path d="M3 7.5A2 2 0 015 5.5h3.6l2 2H19a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
   repeat: '<path d="M4 9.5A5.5 5.5 0 019.5 4H18"/><path d="M15.2 1.8L18.4 4l-3.2 2.2"/><path d="M20 14.5A5.5 5.5 0 0114.5 20H6"/><path d="M8.8 17.8L5.6 20l3.2 2.2"/>',
   loop: '<path d="M20 12a8 8 0 11-2.7-6"/><path d="M20 3.5V9h-5.5"/>',
-  media: '<rect x="3" y="5" width="18" height="14" rx="2.2"/><path d="M10 9.4l5 2.6-5 2.6z"/>'
+  media: '<rect x="3" y="5" width="18" height="14" rx="2.2"/><path d="M10 9.4l5 2.6-5 2.6z"/>',
+  focus: '<circle cx="12" cy="13" r="8"/><path d="M12 9.2v4l2.8 1.8"/><path d="M9.2 2.6h5.6"/>',
+  wheel: '<circle cx="12" cy="12" r="8.8"/><circle cx="12" cy="12" r="2.3"/><path d="M12 3.2v3.1M12 17.7v3.1M3.2 12h3.1M17.7 12h3.1"/>',
+  palette: '<path d="M4 7h16M4 12h16M4 17h10"/>',
+  export: '<path d="M12 3.2v11.4"/><path d="M8.2 10.8L12 14.6l3.8-3.8"/><path d="M4.5 16.5v2.6A1.9 1.9 0 006.4 21h11.2a1.9 1.9 0 001.9-1.9v-2.6"/>',
+  upload: '<path d="M12 20.8V9.4"/><path d="M8.2 13.2L12 9.4l3.8 3.8"/><path d="M4.5 7.5V4.9A1.9 1.9 0 016.4 3h11.2a1.9 1.9 0 011.9 1.9v2.6"/>'
 };
 
 var VIEWS = [
   { id: 'overview', label: 'Overview', sub: 'Everything at a glance' },
+  { id: 'focus', label: 'Focus', sub: 'One timer, one task, nothing else' },
   { id: 'inbox', label: 'Inbox', sub: 'Lines you send me' },
   { id: 'calendar', label: 'Calendar', sub: 'Month grid and day plan' },
   { id: 'tasks', label: 'Tasks', sub: 'What is left to do' },
@@ -241,6 +247,8 @@ function normalize(d) {
   s.session = s.session && typeof s.session === 'object' ? s.session : null;
   s.pomo = s.pomo && typeof s.pomo === 'object' ? s.pomo : null;
   s.pomoDone = s.pomoDone && typeof s.pomoDone === 'object' ? s.pomoDone : {};
+  s.pomoMins = s.pomoMins && typeof s.pomoMins === 'object' ? s.pomoMins : {};
+  s.pomoPrefs = s.pomoPrefs && typeof s.pomoPrefs === 'object' ? s.pomoPrefs : {};
   s.reward = typeof s.reward === 'string' ? s.reward : '';
   s.lastReview = typeof s.lastReview === 'string' ? s.lastReview : '';
   s.habits.forEach(function (h) { h.allow = Math.max(0, Math.min(7, Number(h.allow || 0))); });
@@ -273,6 +281,7 @@ function render(animate) {
   document.getElementById('viewTitle').textContent = v.label;
   document.getElementById('viewSub').textContent = v.sub;
   buildNav();
+  if (typeof renderHud === 'function') renderHud();
   var host = document.getElementById('views');
   var fn = window['render_' + v.id];
   host.innerHTML = (isReadOnly() ? roNotice() : nowBar()) +
@@ -284,21 +293,15 @@ function render(animate) {
 }
 
 function buildNav() {
-  var nav = document.getElementById('nav');
   var today = todayISO();
   var open = state.tasks.filter(function (t) { return !t.done && !t.someday; }).length;
   var todayCount = state.events.filter(function (e) { return e.date === today; }).length;
   var waiting = state.inbox.filter(function (m) { return String(m.status || '').toLowerCase() !== 'done'; }).length;
   var counts = { tasks: open, calendar: todayCount, inbox: waiting };
-  nav.innerHTML = VIEWS.filter(function (v) { return !v.hidden; }).map(function (v) {
-    var c = counts[v.id];
-    return '<button data-action="nav" data-view="' + v.id + '" class="' + (v.id === ui.view ? 'active' : '') + '">' +
-      icon(v.id) + '<span>' + esc(v.label) + '</span>' +
-      (c ? '<span class="count">' + c + '</span>' : '') + '</button>';
-  }).join('');
+  navCounts = counts;
   var bar = document.getElementById('tabbar');
   if (bar) {
-    var primary = ['overview', 'tasks', 'calendar', 'inbox'];
+    var primary = ['overview', 'focus', 'tasks', 'calendar'];
     bar.innerHTML = primary.map(function (id) {
       var v = VIEWS.filter(function (x) { return x.id === id; })[0];
       if (!v) return '';
@@ -307,7 +310,7 @@ function buildNav() {
         icon(id) + '<span>' + esc(v.label) + '</span>' +
         (c ? '<i class="dot">' + c + '</i>' : '') + '</button>';
     }).join('') +
-    '<button data-action="toggle-menu" class="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>More</span></button>';
+    '<button data-action="wheel-open" class="more">' + icon('wheel') + '<span>All</span></button>';
   }
 }
 
@@ -333,7 +336,7 @@ function setView(id) {
 }
 
 ACTIONS.nav = function (el) { setView(el.dataset.view); };
-ACTIONS['toggle-menu'] = function () { document.body.classList.toggle('menu-open'); };
+ACTIONS['toggle-menu'] = function () { if (ACTIONS['wheel-open']) ACTIONS['wheel-open'](); };
 ACTIONS['close-menu'] = function () { document.body.classList.remove('menu-open'); };
 ACTIONS.export = function () {
   var blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -2684,6 +2687,16 @@ function fmtClock(ms) {
 var POMO_WORK = 25;
 var POMO_BREAK = 5;
 
+/* his own lengths, kept in the browser with the rest of the state */
+function pomoPrefs() {
+  var p = state.pomoPrefs || {};
+  return {
+    work: Math.min(90, Math.max(5, Number(p.work || POMO_WORK))),
+    brk: Math.min(30, Math.max(1, Number(p.brk || POMO_BREAK))),
+    long: Math.min(60, Math.max(5, Number(p.long || 15)))
+  };
+}
+
 function pomoDoneToday() {
   var k = todayISO();
   return Number((state.pomoDone || {})[k] || 0);
@@ -2691,21 +2704,25 @@ function pomoDoneToday() {
 
 function startPomo(taskId) {
   var x = taskId ? taskById(taskId) : null;
+  var prefs = pomoPrefs();
   state.pomo = {
     task: x ? x.id : '',
     title: x ? x.title : 'Focus',
     phase: 'work',
     started: Date.now(),
-    work: POMO_WORK,
-    break: POMO_BREAK
+    work: prefs.work,
+    break: prefs.brk,
+    paused: false,
+    remain: 0
   };
   save(); render();
-  toast('Pomodoro started. ' + POMO_WORK + ' minutes.');
+  toast('Focus started. ' + prefs.work + ' minutes.');
 }
 
 function pomoLeftMs() {
   var p = state.pomo;
   if (!p) return null;
+  if (p.paused) return Number(p.remain || 0);
   var mins = p.phase === 'work' ? Number(p.work || POMO_WORK) : Number(p.break || POMO_BREAK);
   return p.started + mins * 60000 - Date.now();
 }
@@ -2715,16 +2732,25 @@ function pomoNext() {
   if (!p) return;
   if (p.phase === 'work') {
     var k = todayISO();
+    var prefs = pomoPrefs();
     state.pomoDone = state.pomoDone || {};
     state.pomoDone[k] = Number(state.pomoDone[k] || 0) + 1;
+    state.pomoMins = state.pomoMins || {};
+    state.pomoMins[k] = Number(state.pomoMins[k] || 0) + Number(p.work || prefs.work);
+    var long = state.pomoDone[k] % 4 === 0;
     p.phase = 'break';
     p.started = Date.now();
+    p.paused = false;
+    p.remain = 0;
+    p.break = long ? prefs.long : prefs.brk;
     save(); render();
-    toast('Pomodoro ' + state.pomoDone[k] + ' done. Break for ' + (p.break || POMO_BREAK) + ' minutes.');
+    if (typeof pomoBeep === 'function') pomoBeep();
+    toast('Session ' + state.pomoDone[k] + ' done. ' + (long ? 'Long break' : 'Break') + ' for ' + p.break + ' minutes.');
     return;
   }
   state.pomo = null;
   save(); render();
+  if (typeof pomoBeep === 'function') pomoBeep();
   toast('Break over. Back to it.');
 }
 
@@ -2736,11 +2762,12 @@ function pomoBar() {
   return '<div class="nowbar running pomo">' +
     '<span class="now-tag">' + (work ? 'Focus' : 'Break') + '</span>' +
     '<div class="now-body"><div class="now-title">' + esc(p.title) + '</div>' +
-      '<div class="now-sub">' + (work ? POMO_WORK + ' min focus' : POMO_BREAK + ' min break') +
+      '<div class="now-sub">' + (p.paused ? 'paused' : (work ? p.work + ' min focus' : p.break + ' min break')) +
       ' \u00b7 ' + pomoDoneToday() + ' done today</div></div>' +
     '<span class="pill small" id="pomoClock">' + (left > 0 ? fmtClock(left) : '0:00') + '</span>' +
+    '<button class="pill small" data-action="' + (p.paused ? 'pomo-resume' : 'pomo-pause') + '">' + (p.paused ? 'Resume' : 'Pause') + '</button>' +
     '<button class="pill small" data-action="pomo-skip">' + (work ? 'Break' : 'Done') + '</button>' +
-    '<button class="pill small primary" data-action="pomo-stop">Stop</button>' +
+    '<button class="pill small primary" data-action="focus-open">Open</button>' +
     '</div>';
 }
 
@@ -2777,6 +2804,7 @@ ACTIONS['retry-read'] = function () { loadSheet(); };
 
 /* the one thing he is meant to be doing now, pinned above every view */
 function nowBar() {
+  if (ui.view === 'focus' && !state.session) return '';
   if (state.pomo) return pomoBar();
   if (state.session) return sessionBar();
   if (ui.view === 'overview') return ''; /* Today is the anchor there, no need to say it twice */
@@ -3160,3 +3188,531 @@ function scriptVersionLine() {
   if (state.scriptV < SCRIPT_WANTED) return 'v' + state.scriptV + ', this page wants v' + SCRIPT_WANTED + ': paste the new script once';
   return 'v' + state.scriptV + ' \u00b7 up to date';
 }
+
+/* ============================================================
+   the overhaul: the wheel, the HUD strip, the focus page.
+   nothing in here touches the Sheet wiring: it reads state and
+   calls the same save()/render() the rest of the app uses.
+   ============================================================ */
+
+var navCounts = {};
+
+/* ---------- small helpers ---------- */
+
+function hudMin(hhmm) {
+  var s = String(hhmm || '').trim();
+  var m = s.match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function hudNextEvent() {
+  var now = new Date();
+  var mins = now.getHours() * 60 + now.getMinutes();
+  var list = (state.events || []).filter(function (e) { return e.date === todayISO(); });
+  list.sort(function (a, b) { return String(a.start || '').localeCompare(String(b.start || '')); });
+  for (var i = 0; i < list.length; i++) {
+    var m = hudMin(list[i].start);
+    if (m != null && m >= mins) return list[i];
+  }
+  return null;
+}
+
+function pomoBeep() {
+  try {
+    var C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return;
+    var ctx = pomoBeep._c || (pomoBeep._c = new C());
+    if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+    var t0 = ctx.currentTime + 0.02;
+    [784, 1046].forEach(function (f, i) {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + i * 0.17);
+      g.gain.exponentialRampToValueAtTime(0.13, t0 + i * 0.17 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.17 + 0.15);
+      o.connect(g);
+      g.connect(ctx.destination);
+      o.start(t0 + i * 0.17);
+      o.stop(t0 + i * 0.17 + 0.16);
+    });
+  } catch (e) {}
+}
+
+/* ---------- the HUD strip in the topbar ---------- */
+
+function renderHud() {
+  var clock = document.getElementById('hudClock');
+  var next = document.getElementById('hudNext');
+  var focus = document.getElementById('hudFocus');
+  if (clock) {
+    var d = new Date();
+    clock.innerHTML = pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '<i>:' + pad2(d.getSeconds()) + '</i>';
+  }
+  if (next) {
+    var e = hudNextEvent();
+    next.textContent = e ? (e.start || '') + '  ' + (e.title || '') : 'nothing left on today';
+    next.classList.toggle('quiet', !e);
+  }
+  if (focus) {
+    var p = state.pomo;
+    if (p) {
+      focus.hidden = false;
+      focus.setAttribute('data-action', 'focus-open');
+      focus.innerHTML = '<b>' + (p.phase === 'work' ? 'Focus' : 'Break') + '</b> ' +
+        (p.paused ? 'paused' : fmtClock(Math.max(0, pomoLeftMs())));
+    } else {
+      focus.hidden = true;
+    }
+  }
+}
+
+function hudTick() {
+  var clock = document.getElementById('hudClock');
+  if (clock) {
+    var d = new Date();
+    clock.innerHTML = pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '<i>:' + pad2(d.getSeconds()) + '</i>';
+  }
+  var focus = document.getElementById('hudFocus');
+  if (focus && !focus.hidden && state && state.pomo) {
+    var p = state.pomo;
+    focus.innerHTML = '<b>' + (p.phase === 'work' ? 'Focus' : 'Break') + '</b> ' +
+      (p.paused ? 'paused' : fmtClock(Math.max(0, pomoLeftMs())));
+  }
+  var arc = document.getElementById('focusArc');
+  if (arc && state && state.pomo) {
+    var q = state.pomo;
+    var totalMs = (q.phase === 'work' ? q.work : q.break) * 60000;
+    var left = Math.max(0, pomoLeftMs());
+    var C = 2 * Math.PI * 104;
+    arc.setAttribute('stroke-dashoffset', (C * (left / totalMs)).toFixed(1));
+    var txt = document.getElementById('focusClock');
+    if (txt) txt.textContent = fmtClock(left);
+  }
+}
+setInterval(hudTick, 1000);
+
+/* ---------- the wheel ---------- */
+
+var wheel = { open: false, spin: 0, items: [], n: 0, cx: 0, cy: 0, r: 0, drag: null, moved: false };
+
+function wheelItems() {
+  var items = VIEWS.filter(function (v) { return !v.hidden; }).map(function (v) {
+    return { view: v.id, label: v.label, ico: icon(v.id), count: navCounts[v.id] };
+  });
+  items.push({ action: 'open-palette', label: 'Quick jump', ico: icon('palette') });
+  items.push({ action: 'export', label: 'Export', ico: icon('export') });
+  items.push({ action: 'load-file', label: 'Load file', ico: icon('upload') });
+  return items;
+}
+
+function openWheel(x, y) {
+  var el = document.getElementById('wheel');
+  if (!el) return;
+  if (wheel.open) { closeWheel(); return; }
+  var items = wheelItems();
+  var n = items.length;
+  var w = window.innerWidth, h = window.innerHeight;
+  var r = Math.round(Math.min(Math.max(Math.min(w, h) * 0.33, 116), 208));
+  var pad = r + 62;
+  var cx = Math.round(Math.min(Math.max(x, pad), w - pad));
+  var cy = Math.round(Math.min(Math.max(y, pad), h - pad));
+  if (w < 520) { cx = Math.round(w / 2); cy = Math.round(h / 2 - 24); r = Math.round(Math.min(w, h) * 0.40); }
+  /* never let a spoke hang off the screen, whatever the viewport claims to be */
+  r = Math.max(96, Math.min(r, Math.min(cx, w - cx, cy, h - cy) - 40));
+
+  wheel.items = items;
+  wheel.n = n;
+  wheel.cx = cx;
+  wheel.cy = cy;
+  wheel.r = r;
+
+  var ticks = '';
+  for (var i = 0; i < n; i++) {
+    var a = (360 / n) * i;
+    ticks += '<line x1="0" y1="-100" x2="0" y2="-106" transform="rotate(' + a + ')" />';
+  }
+  var html = '<div class="wheel-stage" id="wheelStage" style="left:' + cx + 'px;top:' + cy + 'px;--r:' + r + 'px;--spin:' + wheel.spin + 'deg">' +
+    '<svg class="wheel-ticks" viewBox="-110 -110 220 220" aria-hidden="true">' +
+      '<circle cx="0" cy="0" r="100" class="wt-track"/>' +
+      '<circle cx="0" cy="0" r="106" class="wt-outer"/>' +
+      ticks +
+    '</svg>' +
+    '<div class="wheel-hub"><span class="wh-view">' + esc(wheelCurrentLabel()) + '</span>' +
+      '<span class="wh-hint">drag to spin · click to jump</span></div>' +
+    items.map(function (it, k) {
+      var a2 = (360 / n) * k;
+      return '<button type="button" class="wheel-item" style="--a:' + a2.toFixed(2) + 'deg;--i:' + k + '"' +
+        (it.view ? ' data-action="wheel-go" data-view="' + it.view + '"' : ' data-action="' + it.action + '"') +
+        ' data-idx="' + k + '">' +
+        '<span class="wi-ico">' + it.ico + '</span>' +
+        '<span class="wi-label">' + esc(it.label) + '</span>' +
+        (it.count ? '<span class="wi-count">' + it.count + '</span>' : '') +
+        '</button>';
+    }).join('') +
+    '</div>';
+  el.innerHTML = html;
+  el.hidden = false;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'Everything in Milo');
+  el.classList.add('open');
+  document.body.classList.add('wheel-open');
+  wheel.open = true;
+  wheelMarkNearest();
+  var first = el.querySelector('.wheel-item');
+  if (first && window.matchMedia('(hover: hover)').matches) first.focus({ preventScroll: true });
+}
+
+function wheelCurrentLabel() {
+  var v = VIEWS.filter(function (x) { return x.id === ui.view; })[0];
+  return v ? v.label : 'Milo';
+}
+
+function closeWheel() {
+  var el = document.getElementById('wheel');
+  if (!el || !wheel.open) return;
+  wheel.open = false;
+  el.classList.remove('open');
+  el.classList.add('closing');
+  document.body.classList.remove('wheel-open');
+  setTimeout(function () {
+    if (wheel.open) return;
+    el.hidden = true;
+    el.innerHTML = '';
+    el.classList.remove('closing');
+  }, 190);
+}
+
+function wheelSector() { return wheel.n ? 360 / wheel.n : 0; }
+
+function wheelSetSpin(deg) {
+  wheel.spin = deg;
+  var stage = document.getElementById('wheelStage');
+  if (stage) stage.style.setProperty('--spin', deg + 'deg');
+  wheelMarkNearest();
+}
+
+function wheelMarkNearest() {
+  var el = document.getElementById('wheel');
+  if (!el || !wheel.n) return;
+  var best = 0, bestD = 1e9;
+  for (var i = 0; i < wheel.n; i++) {
+    var a = ((360 / wheel.n) * i + wheel.spin) % 360;
+    if (a > 180) a -= 360;
+    if (a < -180) a += 360;
+    var d = Math.abs(a);
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  var items = el.querySelectorAll('.wheel-item');
+  for (var j = 0; j < items.length; j++) items[j].classList.toggle('near', j === best);
+}
+
+ACTIONS['wheel-open'] = function () {
+  var el = document.querySelector('.core');
+  if (el) {
+    var r = el.getBoundingClientRect();
+    openWheel(r.left + r.width / 2, r.top + r.height / 2);
+  } else {
+    openWheel(window.innerWidth / 2, window.innerHeight / 2);
+  }
+};
+ACTIONS['wheel-close'] = function () { closeWheel(); };
+ACTIONS['wheel-go'] = function (el) {
+  var v = el.getAttribute('data-view');
+  closeWheel();
+  if (v) setTimeout(function () { setView(v); }, 90);
+};
+ACTIONS['load-file'] = function () {
+  closeWheel();
+  var f = document.getElementById('dataFile');
+  if (f) f.click();
+};
+
+/* drag to spin, tap to jump. one pointer path serves mouse and touch. */
+document.addEventListener('pointerdown', function (e) {
+  if (!wheel.open) return;
+  var stage = document.getElementById('wheelStage');
+  if (!stage) return;
+  var inStage = stage.contains(e.target);
+  wheel.moved = false;
+  if (!inStage) { closeWheel(); return; }
+  wheel.drag = {
+    a0: Math.atan2(e.clientY - wheel.cy, e.clientX - wheel.cx),
+    s0: wheel.spin,
+    id: e.pointerId
+  };
+  stage.classList.add('dragging');
+}, true);
+
+document.addEventListener('pointermove', function (e) {
+  if (!wheel.open || !wheel.drag) return;
+  var a = Math.atan2(e.clientY - wheel.cy, e.clientX - wheel.cx);
+  var delta = (a - wheel.drag.a0) * 180 / Math.PI;
+  if (Math.abs(delta) > 6) wheel.moved = true;
+  wheelSetSpin(wheel.drag.s0 + delta);
+}, true);
+
+document.addEventListener('pointerup', function () {
+  if (!wheel.drag) return;
+  wheel.drag = null;
+  var stage = document.getElementById('wheelStage');
+  if (stage) stage.classList.remove('dragging');
+  if (wheel.moved) {
+    var sec = wheelSector();
+    wheelSetSpin(Math.round(wheel.spin / sec) * sec);
+  }
+}, true);
+
+/* a drag that ends on a button must not fire that button */
+document.addEventListener('click', function (e) {
+  if (!wheel.moved) return;
+  if (!e.target.closest('.wheel')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  wheel.moved = false;
+}, true);
+
+document.addEventListener('keydown', function (e) {
+  if (!wheel.open) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeWheel(); return; }
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    e.preventDefault();
+    var sec = wheelSector() * (e.key === 'ArrowRight' ? -1 : 1);
+    wheelSetSpin(Math.round(wheel.spin / sec) * sec + sec);
+    return;
+  }
+  if (e.key === 'Enter') {
+    var near = document.querySelector('.wheel-item.near');
+    if (near) { e.preventDefault(); near.click(); }
+  }
+});
+
+/* right-click anywhere on the page opens it at the pointer */
+document.addEventListener('contextmenu', function (e) {
+  if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+  /* right-click on a selection is a copy, not a menu */
+  var sel = window.getSelection && window.getSelection();
+  if (sel && String(sel).trim()) return;
+  e.preventDefault();
+  openWheel(e.clientX, e.clientY);
+});
+
+/* the phone: press and hold anywhere, or use the All button in the tab bar */
+(function () {
+  var timer = null, sx = 0, sy = 0, fired = false;
+  document.addEventListener('pointerdown', function (e) {
+    if (e.pointerType !== 'touch') return;
+    if (wheel.open) return;
+    if (e.target.closest('input, textarea, select, .overlay, .wheel')) return;
+    fired = false;
+    sx = e.clientX;
+    sy = e.clientY;
+    timer = setTimeout(function () {
+      fired = true;
+      if (navigator.vibrate) { try { navigator.vibrate(14); } catch (err) {} }
+      openWheel(sx, sy);
+    }, 420);
+  }, { passive: true });
+  document.addEventListener('pointermove', function (e) {
+    if (!timer) return;
+    if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) { clearTimeout(timer); timer = null; }
+  }, { passive: true });
+  ['pointerup', 'pointercancel'].forEach(function (k) {
+    document.addEventListener(k, function () {
+      if (timer) { clearTimeout(timer); timer = null; }
+    }, { passive: true });
+  });
+  document.addEventListener('click', function (e) {
+    if (!fired) return;
+    fired = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+})();
+
+/* ---------- the focus page (a real pomodoro) ---------- */
+
+function focusRing(pct) {
+  var C = 2 * Math.PI * 104;
+  return '<svg class="focus-ring" viewBox="0 0 240 240" aria-hidden="true">' +
+    '<circle class="fr-track" cx="120" cy="120" r="104"/>' +
+    '<circle class="fr-tick" cx="120" cy="120" r="118"/>' +
+    '<circle class="fr-arc" id="focusArc" cx="120" cy="120" r="104" ' +
+      'stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - pct)).toFixed(1) + '" ' +
+      'transform="rotate(-90 120 120)"/>' +
+    '</svg>';
+}
+
+function focusWeek() {
+  var out = [], i, d = new Date();
+  for (i = 6; i >= 0; i--) {
+    var day = new Date(d.getFullYear(), d.getMonth(), d.getDate() - i);
+    var k = iso(day);
+    out.push({ k: k, n: Number((state.pomoDone || {})[k] || 0), label: ['S', 'M', 'T', 'W', 'T', 'F', 'S'][day.getDay()] });
+  }
+  return out;
+}
+
+function render_focus() {
+  var p = state.pomo;
+  var prefs = pomoPrefs();
+  var done = pomoDoneToday();
+  var mins = Number((state.pomoMins || {})[todayISO()] || 0);
+  var phase = p ? p.phase : 'work';
+  var totalMs = (p ? (phase === 'work' ? p.work : p.break) : prefs.work) * 60000;
+  var left = p ? Math.max(0, pomoLeftMs()) : totalMs;
+  var pct = Math.max(0, Math.min(1, 1 - left / totalMs));
+  var week = focusWeek();
+  var weekMax = Math.max.apply(null, week.map(function (x) { return x.n; }).concat([1]));
+
+  var tasks = committedToday().slice(0, 6);
+  if (!tasks.length) {
+    tasks = state.tasks.filter(function (t) { return !t.done && !t.someday; })
+      .sort(function (a, b) { return String(a.due || '9999').localeCompare(String(b.due || '9999')); })
+      .slice(0, 6);
+  }
+  var pick = tasks.map(function (t) {
+    var on = p && p.task === t.id;
+    return '<button type="button" class="focus-task' + (on ? ' on' : '') + '" data-action="focus-pick" data-id="' + esc(t.id) + '">' +
+      '<span class="ft-title">' + esc(t.title) + '</span>' +
+      '<span class="ft-meta">' + (t.area ? esc(t.area) : 'task') + (t.est ? ' · ' + t.est + 'm' : '') + '</span>' +
+      '</button>';
+  }).join('');
+
+  var primary;
+  if (!p) primary = '<button class="pill primary big" data-action="focus-start">Start ' + prefs.work + ' min</button>';
+  else if (p.paused) primary = '<button class="pill primary big" data-action="pomo-resume">Resume</button>';
+  else primary = '<button class="pill primary big" data-action="pomo-pause">Pause</button>';
+
+  return '' +
+  '<div class="focus-wrap">' +
+    '<section class="focus-hero">' +
+      '<div class="focus-dial">' +
+        focusRing(pct) +
+        '<div class="focus-centre">' +
+          '<span class="fc-phase">' + (p ? (phase === 'work' ? 'focus' : 'break') : 'ready') + '</span>' +
+          '<span class="fc-clock" id="focusClock">' + fmtClock(left) + '</span>' +
+          '<span class="fc-task">' + esc(p ? p.title : (tasks[0] ? tasks[0].title : 'nothing picked')) + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="focus-side">' +
+        '<div class="focus-controls">' + primary +
+          '<button class="pill big" data-action="pomo-reset"' + (p ? '' : ' disabled') + '>Reset</button>' +
+          '<button class="pill big" data-action="pomo-skip"' + (p ? '' : ' disabled') + '>' + (p && phase === 'work' ? 'Take break' : 'Skip break') + '</button>' +
+          (p ? '<button class="pill big ghosty" data-action="pomo-stop">Stop</button>' : '') +
+        '</div>' +
+        '<div class="focus-lens">' +
+          '<span class="tiny muted">focus length</span>' +
+          '<div class="stepper"><button data-action="pomo-pref" data-k="work" data-d="-5">−</button><b>' + prefs.work + '</b><button data-action="pomo-pref" data-k="work" data-d="5">+</button></div>' +
+          '<span class="tiny muted">break</span>' +
+          '<div class="stepper"><button data-action="pomo-pref" data-k="brk" data-d="-1">−</button><b>' + prefs.brk + '</b><button data-action="pomo-pref" data-k="brk" data-d="1">+</button></div>' +
+          '<span class="tiny muted">long break</span>' +
+          '<div class="stepper"><button data-action="pomo-pref" data-k="long" data-d="-5">−</button><b>' + prefs.long + '</b><button data-action="pomo-pref" data-k="long" data-d="5">+</button></div>' +
+        '</div>' +
+      '</div>' +
+    '</section>' +
+    '<div class="focus-grid">' +
+      '<section class="focus-panel">' +
+        '<h3 class="section-title">Today</h3>' +
+        '<div class="focus-stats">' +
+          '<div class="stat"><b>' + done + '</b><span>sessions</span></div>' +
+          '<div class="stat"><b>' + mins + '</b><span>minutes</span></div>' +
+          '<div class="stat"><b>' + (prefs.work - 0) + 'm</b><span>each</span></div>' +
+        '</div>' +
+        '<div class="focus-week">' + week.map(function (x) {
+          return '<div class="fw-col' + (x.k === todayISO() ? ' today' : '') + '">' +
+            '<i style="height:' + Math.max(3, Math.round((x.n / weekMax) * 54)) + 'px"></i>' +
+            '<span>' + x.label + '</span></div>';
+        }).join('') + '</div>' +
+      '</section>' +
+      '<section class="focus-panel">' +
+        '<h3 class="section-title">Pick what you are focusing on</h3>' +
+        '<div class="focus-tasks">' + (pick || '<p class="muted small">Nothing open. Add a task and it shows up here.</p>') + '</div>' +
+      '</section>' +
+    '</div>' +
+  '</div>';
+}
+
+ACTIONS['focus-open'] = function () { setView('focus'); };
+ACTIONS['focus-start'] = function () {
+  var first = committedToday()[0];
+  startPomo(first ? first.id : '');
+  pomoBeep();
+};
+ACTIONS['focus-pick'] = function (el) {
+  var id = el.getAttribute('data-id');
+  var x = taskById(id);
+  if (!x) return;
+  if (state.pomo) {
+    state.pomo.task = x.id;
+    state.pomo.title = x.title;
+    save(); render();
+    toast('Focusing on ' + x.title);
+    return;
+  }
+  startPomo(id);
+};
+ACTIONS['pomo-pause'] = function () {
+  var p = state.pomo;
+  if (!p || p.paused) return;
+  p.remain = Math.max(0, pomoLeftMs());
+  p.paused = true;
+  save(); render();
+};
+ACTIONS['pomo-resume'] = function () {
+  var p = state.pomo;
+  if (!p || !p.paused) return;
+  var mins = p.phase === 'work' ? Number(p.work || POMO_WORK) : Number(p.break || POMO_BREAK);
+  p.started = Date.now() - (mins * 60000 - Number(p.remain || 0));
+  p.paused = false;
+  p.remain = 0;
+  save(); render();
+};
+ACTIONS['pomo-reset'] = function () {
+  var p = state.pomo;
+  if (!p) return;
+  p.started = Date.now();
+  p.paused = false;
+  p.remain = 0;
+  save(); render();
+};
+ACTIONS['pomo-pref'] = function (el) {
+  var k = el.getAttribute('data-k');
+  var d = Number(el.getAttribute('data-d') || 0);
+  if (!k || !d) return;
+  var prefs = pomoPrefs();
+  prefs[k] = Math.max(k === 'work' ? 5 : 1, Math.min(k === 'work' ? 90 : 30, prefs[k] + d));
+  state.pomoPrefs = { work: prefs.work, brk: prefs.brk, long: prefs.long };
+  save(); render();
+};
+
+/* two keys for the deck: w opens the wheel, f goes to the timer */
+document.addEventListener('keydown', function (e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  var t = e.target;
+  if (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')) return;
+  if (e.key === 'w' || e.key === 'W' || e.key === '\\') { e.preventDefault(); ACTIONS['wheel-open'](); }
+  else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); setView('focus'); }
+});
+
+/* ---------- read the Sheet every 15 minutes ---------- */
+
+var SHEET_EVERY_MS = 15 * 60 * 1000;
+
+function sheetPoll() {
+  if (!state || !SHEET_ID) return;
+  if (document.hidden) return;
+  if (!navigator.onLine) return;
+  if (document.querySelector('input:focus, textarea:focus')) return;
+  if (typeof dirtyForm === 'function' && dirtyForm()) return;
+  loadSheet();
+}
+setInterval(sheetPoll, SHEET_EVERY_MS);
+
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden || !state || !SHEET_ID) return;
+  var at = sheetState && sheetState.at ? new Date(sheetState.at).getTime() : 0;
+  if (Date.now() - at > SHEET_EVERY_MS) loadSheet();
+});
