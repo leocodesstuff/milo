@@ -991,10 +991,10 @@ ACTIONS['sheet-refresh'] = function () { loadSheet(); };
 /* ---------- themes ---------- */
 
 var THEMES = [
-  ['graphite', 'Graphite', '#26251f'],
-  ['sage', 'Sage', '#24262a'],
-  ['jarvis', 'Jarvis', '#04080b'],
-  ['ultron', 'Ultron', '#0a0507']
+  ['graphite', 'Graphite', '#26251f', '#efe7d8', '#b0744a', '#86a866'],
+  ['sage', 'Sage', '#24262a', '#e7ebe4', '#8fae74', '#24262a'],
+  ['jarvis', 'Jarvis', '#04080b', '#04080b', '#35d6ff', '#4ce0c0'],
+  ['ultron', 'Ultron', '#0a0507', '#0a0507', '#ff2d47', '#ff8a3d']
 ];
 
 function applyTheme(name) {
@@ -1004,27 +1004,13 @@ function applyTheme(name) {
   if (state) state.theme = pick;
   var meta = document.querySelector('meta[name=theme-color]');
   THEMES.forEach(function (t) { if (t[0] === pick && meta) meta.setAttribute('content', t[2]); });
-  var btns = document.querySelectorAll('.swatch');
+  var btns = document.querySelectorAll('.theme-tile, .swatch');
   for (var i = 0; i < btns.length; i++) {
     var on = btns[i].getAttribute('data-theme') === pick;
     btns[i].classList.toggle('on', on);
     btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
   }
   return pick;
-}
-
-function buildThemePicker() {
-  var foot = document.querySelector('.side-foot');
-  if (!foot || document.getElementById('themePick')) return;
-  var wrap = document.createElement('div');
-  wrap.className = 'theme-pick';
-  wrap.id = 'themePick';
-  wrap.innerHTML = '<span class="label">Theme</span><div class="swatches">' +
-    THEMES.map(function (t) {
-      return '<button class="swatch" data-action="theme" data-theme="' + t[0] + '" title="' + esc(t[1]) +
-        '" aria-label="' + esc(t[1]) + ' theme"><i></i></button>';
-    }).join('') + '</div>';
-  foot.insertBefore(wrap, foot.firstChild);
 }
 
 ACTIONS.theme = function (el) {
@@ -1265,7 +1251,6 @@ function boot() {
   ui.cal = { y: new Date().getFullYear(), m: new Date().getMonth() };
   ui.day = todayISO();
   render();
-  buildThemePicker();
   applyTheme(state.theme || 'graphite');
   loadSheet();
 
@@ -2315,12 +2300,14 @@ function render_settings() {
     return '<option value="' + esc(c) + '"' + (c === cur ? ' selected' : '') + '>' + esc(c) + '</option>';
   }).join('');
 
-  var swatches = THEMES.map(function (t) {
+  var tiles = THEMES.map(function (t) {
     var on = (state.theme || 'graphite') === t[0];
-    return '<button type="button" class="swatch big' + (on ? ' on' : '') + '" data-action="theme" data-theme="' + t[0] +
-      '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(t[1]) + '"><i></i></button>' +
-      '<span class="tiny muted" style="margin-left:8px">' + esc(t[1]) + '</span>';
-  }).join('<span style="display:inline-block;width:18px"></span>');
+    var strip = 'linear-gradient(135deg,' + t[3] + ' 0 34%,' + t[4] + ' 34% 67%,' + t[5] + ' 67%)';
+    return '<button type="button" class="theme-tile' + (on ? ' on' : '') + '" data-action="theme" data-theme="' + t[0] +
+      '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(t[1]) + '">' +
+      '<span class="theme-strip" style="background-image:' + strip + '"></span>' +
+      '<span class="theme-name">' + esc(t[1]) + '</span></button>';
+  }).join('');
 
   var queued = (state.outbox || []).length;
   var where = sheetState.ok
@@ -2352,9 +2339,7 @@ function render_settings() {
         '</form>' +
       '</div>' +
       '<div class="card card-pad">' +
-        '<h3 style="font-size:15px;margin-bottom:10px">Theme</h3>' +
-        '<div class="row" style="align-items:center">' + swatches + '</div>' +
-        '<h3 style="font-size:15px;margin:20px 0 8px">Sheet</h3>' +
+        '<h3 style="font-size:15px;margin-bottom:10px">Sheet</h3>' +
         '<p class="tiny muted">Reading: ' + esc(where) + '</p>' +
         '<p class="tiny muted" style="margin-top:4px">Writing: ' + esc(sync) + '</p>' +
         '<p class="tiny muted" style="margin-top:4px">Sheet script: ' + esc(scriptVersionLine()) + '</p>' +
@@ -2365,6 +2350,11 @@ function render_settings() {
         '</div>' +
         '<p class="tiny muted" style="margin-top:14px">The Sheet is the store. This page is a window on it, and anything you change here is queued and sent when the script answers.</p>' +
       '</div>' +
+    '</div>' +
+    '<div class="block theme-block">' +
+      '<div class="block-head"><h3>Theme</h3>' +
+        '<span class="tiny muted">' + esc(THEMES.length) + ' themes. Tap one to switch.</span></div>' +
+      '<div class="theme-grid">' + tiles + '</div>' +
     '</div>';
 }
 
