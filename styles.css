@@ -564,6 +564,8 @@ input[type="date"].field, input[type="time"].field { min-width: 0; }
 .swatch[data-theme="jarvis"] i { background: linear-gradient(135deg, #04080b 0 34%, #35d6ff 34% 67%, #4ce0c0 67%); }
 .swatch:hover { border-color: var(--birch); }
 .swatch.on { border-color: var(--cocoa); box-shadow: 0 0 0 2px var(--cocoa-soft); }
+.swatch.big { width: 48px; height: 40px; padding: 3px; border-radius: 9px; }
+a.pill { text-decoration: none; display: inline-flex; align-items: center; }
 
 /* ---------- jarvis ---------- */
 
