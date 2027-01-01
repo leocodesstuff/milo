@@ -1770,3 +1770,124 @@ body.readonly form[data-form] button[type="submit"] {
   .media-cell .field { min-height: 38px; padding: 4px; font-size: 12px; text-align: center; }
   .media-cell .tiny { font-size: 8.5px; letter-spacing: 0.02em; text-align: center; }
 }
+
+/* ============================================================
+   diamond: the app icon, turned into a theme. the near-black
+   tile, one white diamond, white and grey only, no colour at
+   all. this is the one a new visitor starts on.
+   ============================================================ */
+
+:root[data-theme="diamond"] {
+  color-scheme: dark;
+  --graphite: #191A1C;
+  --graphite-2: #1E1F22;
+  --panel: #222326;
+  --panel-2: #2A2B2F;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --birch: #F2F3F4;
+  --muted: #8B9198;
+  --cocoa: #E9EBED;
+  --cocoa-soft: rgba(255, 255, 255, 0.10);
+  --basil: #AEB4BA;
+  --basil-soft: rgba(174, 180, 186, 0.14);
+  --danger: #C98B84;
+  --glass: rgba(25, 26, 28, 0.92);
+}
+
+[data-theme="diamond"] body {
+  background:
+    radial-gradient(1100px 600px at 78% -12%, rgba(255, 255, 255, 0.05), transparent 62%),
+    radial-gradient(820px 480px at 0% 104%, rgba(255, 255, 255, 0.03), transparent 58%),
+    var(--graphite);
+}
+
+[data-theme="diamond"] .sidebar {
+  background: linear-gradient(180deg, rgba(25, 26, 28, 0.95), rgba(25, 26, 28, 0.74));
+}
+[data-theme="diamond"] .topbar {
+  background: linear-gradient(180deg, rgba(25, 26, 28, 0.96), rgba(25, 26, 28, 0.84));
+}
+
+/* the mark is the icon's diamond: same silhouette, same white */
+[data-theme="diamond"] .mark {
+  width: 19px; height: 19px;
+  border-radius: 0;
+  transform: none;
+  background: #FFFFFF;
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+  box-shadow: none;
+}
+
+[data-theme="diamond"] .nav button:hover { background: rgba(255, 255, 255, 0.05); color: var(--birch); }
+[data-theme="diamond"] .nav button.active {
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 2px 0 0 #FFFFFF;
+  color: var(--birch);
+}
+[data-theme="diamond"] .nav .count { background: rgba(255, 255, 255, 0.07); color: var(--muted); }
+[data-theme="diamond"] .nav button.active .count { background: rgba(255, 255, 255, 0.16); color: var(--birch); }
+[data-theme="diamond"] .ghost:hover { background: rgba(255, 255, 255, 0.05); color: var(--birch); }
+
+[data-theme="diamond"] .hero {
+  background:
+    radial-gradient(600px 220px at 100% 0%, rgba(255, 255, 255, 0.07), transparent 70%),
+    linear-gradient(180deg, #202124, #1B1C1F);
+}
+[data-theme="diamond"] .hero h2,
+[data-theme="diamond"] .hero .daynum { color: var(--birch); }
+[data-theme="diamond"] .section-title { color: var(--muted); }
+[data-theme="diamond"] .section-title::after { background: linear-gradient(90deg, rgba(255, 255, 255, 0.28), transparent); }
+
+/* the one filled control in the app is the white of the diamond */
+[data-theme="diamond"] .pill.primary {
+  background: linear-gradient(180deg, #FFFFFF, #DDE0E3);
+  border-color: transparent;
+  color: #191A1C;
+}
+[data-theme="diamond"] .pill.primary:hover { filter: brightness(1.03); }
+[data-theme="diamond"] .icon-btn:hover { background: rgba(255, 255, 255, 0.08); }
+
+[data-theme="diamond"] .bar { background: rgba(255, 255, 255, 0.08); }
+[data-theme="diamond"] .bar > span { background: linear-gradient(90deg, #9AA1A8, #F2F3F4); }
+[data-theme="diamond"] .bar.basil > span { background: linear-gradient(90deg, #7C838A, #C6CBD1); }
+
+[data-theme="diamond"] .tag.uni { background: rgba(255, 255, 255, 0.10); color: #C9CED4; }
+[data-theme="diamond"] .tag.work { background: rgba(255, 255, 255, 0.15); color: #F2F3F4; }
+[data-theme="diamond"] .tag.personal,
+[data-theme="diamond"] .tag.low { background: rgba(255, 255, 255, 0.06); color: var(--muted); }
+[data-theme="diamond"] .tag.high { background: rgba(201, 139, 132, 0.18); color: #E7BDB7; }
+[data-theme="diamond"] .tag.med { background: rgba(255, 255, 255, 0.12); color: #DDE0E3; }
+[data-theme="diamond"] .tag.done { background: rgba(255, 255, 255, 0.08); color: #B7BDC3; }
+
+[data-theme="diamond"] .check:hover { border-color: rgba(255, 255, 255, 0.5); }
+[data-theme="diamond"] .check.on,
+[data-theme="diamond"] .cell-btn.on {
+  background: #F2F3F4;
+  border-color: #F2F3F4;
+  color: #191A1C;
+}
+[data-theme="diamond"] .cell-btn:hover { background: rgba(255, 255, 255, 0.16); }
+
+[data-theme="diamond"] .field:focus { border-color: rgba(255, 255, 255, 0.45); background: rgba(12, 12, 13, 0.75); }
+
+[data-theme="diamond"] .cal-cell.today .num { background: #F2F3F4; color: #191A1C; }
+[data-theme="diamond"] .cal-chip { background: rgba(255, 255, 255, 0.14); color: #E4E6E8; }
+[data-theme="diamond"] .cal-chip.uni { background: rgba(255, 255, 255, 0.08); color: #C9CED4; }
+
+[data-theme="diamond"] .chart .col-bar i { background: linear-gradient(180deg, #F2F3F4, #9AA1A8); }
+[data-theme="diamond"] .chart .col-bar.over i { background: linear-gradient(180deg, #C98B84, #8E5F5A); }
+[data-theme="diamond"] .duty.overdue .due { color: #E7BDB7; }
+
+[data-theme="diamond"] .palette-box { background: #202124; }
+[data-theme="diamond"] .toast { background: #2A2B2F; color: var(--birch); }
+[data-theme="diamond"] .tabbar .dot { background: #FFFFFF; color: #191A1C; }
+
+.swatch[data-theme="diamond"] i {
+  background: linear-gradient(135deg, #191A1C 0 34%, #FFFFFF 34% 67%, #8B9198 67%);
+}
+
+@media (max-width: 760px) {
+  [data-theme="diamond"] .sidebar { background: #191A1C; }
+  [data-theme="diamond"] body.menu-open .scrim { background: rgba(8, 8, 9, 0.62); }
+}
