@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#26251f" id="themeColor">
+<meta name="theme-color" content="#191A1C" id="themeColor">
 <title>Milo</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48 64x64">
@@ -14,14 +14,14 @@
 <meta name="apple-mobile-web-app-title" content="Milo">
 <link rel="stylesheet" href="styles.css">
 <script>
-  /* paint the saved theme before anything shows, so it does not flash the other one */
+  /* paint the theme before anything shows, so it does not flash the other one.
+     no saved theme yet means a new visitor, and they get diamond, the app icon. */
   try {
     var s = JSON.parse(localStorage.getItem('life-app-v1') || '{}');
-    if (s && s.theme) {
-      document.documentElement.setAttribute('data-theme', s.theme);
-      var tc = document.querySelector('meta[name=theme-color]');
-      if (tc) tc.setAttribute('content', s.theme === 'jarvis' ? '#04080b' : s.theme === 'sage' ? '#24262a' : s.theme === 'ultron' ? '#0a0507' : s.theme === 'tardis' ? '#061020' : '#26251f');
-    }
+    var t = (s && s.theme) || 'diamond';
+    document.documentElement.setAttribute('data-theme', t);
+    var tc = document.querySelector('meta[name=theme-color]');
+    if (tc) tc.setAttribute('content', t === 'jarvis' ? '#04080b' : t === 'sage' ? '#24262a' : t === 'ultron' ? '#0a0507' : t === 'tardis' ? '#061020' : t === 'snicket' ? '#e7dcc3' : t === 'graphite' ? '#26251f' : '#191A1C');
   } catch (e) {}
   /* the service worker is only here so Chrome offers "Install app" */
   if ('serviceWorker' in navigator) {
