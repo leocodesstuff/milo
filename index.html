@@ -19,7 +19,7 @@
     if (s && s.theme) {
       document.documentElement.setAttribute('data-theme', s.theme);
       var tc = document.querySelector('meta[name=theme-color]');
-      if (tc) tc.setAttribute('content', s.theme === 'jarvis' ? '#04080b' : s.theme === 'sage' ? '#24262a' : '#26251f');
+      if (tc) tc.setAttribute('content', s.theme === 'jarvis' ? '#04080b' : s.theme === 'sage' ? '#24262a' : s.theme === 'ultron' ? '#0a0507' : '#26251f');
     }
   } catch (e) {}
   /* the service worker is only here so Chrome offers "Install app" */
