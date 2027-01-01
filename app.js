@@ -254,7 +254,9 @@ function render(animate) {
   buildNav();
   var host = document.getElementById('views');
   var fn = window['render_' + v.id];
-  host.innerHTML = nowBar() + '<section class="view' + (animate ? ' fade' : '') + '">' + (fn ? fn() : '<p class="muted">Missing view</p>') + '</section>';
+  host.innerHTML = (isReadOnly() ? roNotice() : nowBar()) +
+    '<section class="view' + (animate ? ' fade' : '') + '">' + (fn ? fn() : '<p class="muted">Missing view</p>') + '</section>';
+  document.body.classList.toggle('readonly', isReadOnly());
   document.body.classList.remove('menu-open');
   var af = host.querySelector('[data-autofocus]');
   if (af) af.focus();
@@ -288,12 +290,12 @@ function buildNav() {
   }
 }
 
-function toast(msg) {
+function toast(msg, ms) {
   var el = document.getElementById('toast');
   el.textContent = msg;
   el.hidden = false;
   clearTimeout(toast._t);
-  toast._t = setTimeout(function () { el.hidden = true; }, 2200);
+  toast._t = setTimeout(function () { el.hidden = true; }, ms || 2200);
 }
 
 /* ---------- action dispatch ---------- */
@@ -326,10 +328,38 @@ ACTIONS.export = function () {
 ACTIONS['quick-add'] = function () { openPalette(true); };
 ACTIONS['open-palette'] = function () { openPalette(false); };
 
+/* read-only: nothing may change while offline or while the Sheet cannot be read */
+var MUTATING = {
+  'toggle-task': 1, 'toggle-habit': 1, 'duty-done': 1, 'toggle-topic': 1,
+  'del-task': 1, 'del-event': 1, 'del-habit': 1, 'del-duty': 1, 'del-plan': 1, 'del-project': 1, 'del-expense': 1,
+  'commit': 1, 'uncommit': 1, 'start-session': 1, 'sess-more': 1, 'sess-stop': 1,
+  'rev-do': 1, 'rev-push': 1, 'rev-kill': 1, 'review-done': 1, 'clear-waiting': 1, 'flush-now': 1
+};
+
+function isReadOnly() {
+  return !navigator.onLine || (sheetState.attempted && !sheetState.ok);
+}
+function roBlock(msg) {
+  toast(msg || 'Read-only right now, so nothing changed. It comes back when the Sheet answers.', 5200);
+}
+function dirtyForm() {
+  var forms = document.querySelectorAll('form[data-form]');
+  for (var i = 0; i < forms.length; i++) {
+    var els = forms[i].querySelectorAll('input, textarea, select');
+    for (var j = 0; j < els.length; j++) {
+      var el = els[j];
+      if (el.type === 'hidden' || el.type === 'checkbox' || el.type === 'file') continue;
+      if (String(el.value || '').trim() && el.value !== el.defaultValue) return true;
+    }
+  }
+  return false;
+}
+
 document.addEventListener('click', function (e) {
   var el = e.target.closest('[data-action]');
   if (!el) return;
   var a = el.dataset.action;
+  if (MUTATING[a] && isReadOnly()) { e.preventDefault(); roBlock(); return; }
   if (ACTIONS[a]) { e.preventDefault(); ACTIONS[a](el, e); }
 });
 
@@ -337,6 +367,7 @@ document.addEventListener('submit', function (e) {
   var f = e.target.closest('form[data-form]');
   if (!f) return;
   e.preventDefault();
+  if (isReadOnly()) { roBlock('Not saved: read-only right now. What you typed is still in the form.'); return; }
   var fn = FORMS[f.dataset.form];
   if (fn) fn(f);
 });
@@ -344,6 +375,7 @@ document.addEventListener('submit', function (e) {
 document.addEventListener('change', function (e) {
   var el = e.target.closest('[data-change]');
   if (!el) return;
+  if (isReadOnly()) { roBlock(); render(); return; }
   var fn = CHANGES[el.dataset.change];
   if (fn) fn(el);
 });
@@ -528,7 +560,7 @@ var SHEET_TABS = [
   ['Finals', 'finals', 1233029171]
 ];
 
-var sheetState = { ok: false, at: null, tabs: 0, partial: false, missing: '' };
+var sheetState = { ok: false, at: null, tabs: 0, partial: false, missing: '', attempted: false };
 
 function sheetClock() {
   var d = new Date();
@@ -940,11 +972,11 @@ function loadSheet() {
       got++;
     });
     if (!got) {
-      sheetState = { ok: false, at: null, tabs: 0, partial: false, missing: '' };
+      sheetState = { ok: false, at: null, tabs: 0, partial: false, missing: '', attempted: true };
       updateSheetStatus();
       return;
     }
-    sheetState = { ok: true, at: new Date(), tabs: got, partial: missing.length > 0, missing: missing.join(',') };
+    sheetState = { ok: true, at: new Date(), tabs: got, partial: missing.length > 0, missing: missing.join(','), attempted: true };
     state.pushedReady = true;
     save();
     render();
@@ -1182,6 +1214,19 @@ function flushOutbox() {
       updateSheetStatus();
     });
 }
+
+window.addEventListener('offline', function () {
+  render();
+  if (dirtyForm()) {
+    toast('Connection dropped. What you typed is still here, but it cannot be saved until you are back online.', 8000);
+  } else {
+    toast('Offline. Reading only until it reconnects.', 5000);
+  }
+});
+window.addEventListener('online', function () {
+  toast('Back online. Reading the Sheet again.', 3000);
+  loadSheet();
+});
 
 var flushTimer = null;
 
@@ -2448,6 +2493,17 @@ function sessionLeftMs() {
   if (!s) return null;
   return s.started + (s.round || 1) * CHECK_MIN * 60000 - Date.now();
 }
+function roNotice() {
+  return '<div class="nowbar ro">' +
+    '<span class="now-tag">Read only</span>' +
+    '<div class="now-body"><div class="now-title">' +
+      (navigator.onLine ? 'The Sheet is not answering' : 'You are offline') + '</div>' +
+      '<div class="now-sub">Everything is still here to read. Adding, ticking and deleting come back when it reconnects.</div></div>' +
+    '<button class="pill small" data-action="retry-read">Try again</button>' +
+    '</div>';
+}
+ACTIONS['retry-read'] = function () { loadSheet(); };
+
 /* the one thing he is meant to be doing now, pinned above every view */
 function nowBar() {
   if (state.session) return sessionBar();
