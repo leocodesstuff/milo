@@ -27,7 +27,8 @@ var ICONS = {
   flag: '<path d="M6 3.2v17.6"/><path d="M6 4.6h11l-2.2 3.2L17 11H6z"/>',
   folder: '<path d="M3 7.5A2 2 0 015 5.5h3.6l2 2H19a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
   repeat: '<path d="M4 9.5A5.5 5.5 0 019.5 4H18"/><path d="M15.2 1.8L18.4 4l-3.2 2.2"/><path d="M20 14.5A5.5 5.5 0 0114.5 20H6"/><path d="M8.8 17.8L5.6 20l3.2 2.2"/>',
-  loop: '<path d="M20 12a8 8 0 11-2.7-6"/><path d="M20 3.5V9h-5.5"/>'
+  loop: '<path d="M20 12a8 8 0 11-2.7-6"/><path d="M20 3.5V9h-5.5"/>',
+  media: '<rect x="3" y="5" width="18" height="14" rx="2.2"/><path d="M10 9.4l5 2.6-5 2.6z"/>'
 };
 
 var VIEWS = [
@@ -231,6 +232,12 @@ function normalize(d) {
   s.scriptV = Number(s.scriptV || 0);
   s.sessions = Array.isArray(s.sessions) ? s.sessions : [];
   s.finals = Array.isArray(s.finals) ? s.finals : [];
+  s.media = Array.isArray(s.media) ? s.media : [];
+  s.media.forEach(function (m) {
+    ['views', 'likes', 'comments', 'saves', 'watch'].forEach(function (k) { m[k] = Number(m[k] || 0); });
+    m.posted = typeof m.posted === 'string' ? m.posted : '';
+    m.platform = typeof m.platform === 'string' ? m.platform : '';
+  });
   s.session = s.session && typeof s.session === 'object' ? s.session : null;
   s.pomo = s.pomo && typeof s.pomo === 'object' ? s.pomo : null;
   s.pomoDone = s.pomoDone && typeof s.pomoDone === 'object' ? s.pomoDone : {};
@@ -573,7 +580,8 @@ var SHEET_TABS = [
   ['Calendar', 'events', 1595874584],
   ['Finances', 'finances', 1277802313],
   ['Sessions', 'sessions', 891220088],
-  ['Finals', 'finals', 1233029171]
+  ['Finals', 'finals', 1233029171],
+  ['Media', 'media', 397205716]
 ];
 
 var sheetState = { ok: false, at: null, tabs: 0, partial: false, missing: '', attempted: false };
@@ -883,6 +891,26 @@ function applySheetArea(area, rows) {
         sync: []
       });
     });
+  } else if (area === 'media') {
+    rows.forEach(function (r) {
+      var title = String(r.title || '').trim();
+      if (!title) return;
+      incoming.push({
+        id: sheetId('media', r, title + normDate(r.posted)),
+        title: title,
+        platform: String(r.platform || '').trim().toLowerCase(),
+        posted: normDate(r.posted),
+        views: Number(r.views || 0),
+        likes: Number(r.likes || 0),
+        comments: Number(r.comments || 0),
+        saves: Number(r.saves || 0),
+        watch: Number(r.watch || 0),
+        link: String(r.link || '').trim(),
+        note: String(r.note || '').trim(),
+        src: 'sheet',
+        sync: []
+      });
+    });
   } else if (area === 'events') {
     rows.forEach(function (r) {
       var title = String(r.title || r.event || '').trim();
@@ -1062,7 +1090,7 @@ ACTIONS.theme = function (el) {
 var WRITE_TABS = {
   tasks: 'Tasks', events: 'Calendar', projects: 'Projects', habits: 'Habits',
   duties: 'Duties', plans: 'Plans', intl: 'INTL', finances: 'Finances', inbox: 'Inbox',
-  sessions: 'Sessions', finals: 'Finals'
+  sessions: 'Sessions', finals: 'Finals', media: 'Media'
 };
 
 function stepsToString(list) {
@@ -1071,6 +1099,12 @@ function stepsToString(list) {
 
 function rowToValues(area, row) {
   if (!row) return {};
+  if (area === 'media') return {
+    title: row.title, platform: row.platform || '', posted: row.posted || '',
+    views: Number(row.views || 0), likes: Number(row.likes || 0),
+    comments: Number(row.comments || 0), saves: Number(row.saves || 0),
+    watch: Number(row.watch || 0), link: row.link || '', note: row.note || ''
+  };
   if (area === 'tasks') return {
     title: row.title, area: row.area, due: row.due || '', priority: row.priority,
     done: row.done ? 'yes' : 'no', project: row.project || '',
@@ -1973,6 +2007,131 @@ FORMS.duty = function (f) {
   save(); render(); toast('Duty added');
 };
 
+
+/* ---- INTL / Media: the post log ----
+   Numbers are typed in or come from the Sheet until a real feed is wired up.
+   The layout already has the columns a feed would fill. */
+
+var MEDIA_FIELDS = [
+  ['views', 'views'], ['likes', 'likes'], ['comments', 'comments'],
+  ['saves', 'saves'], ['watch', 'watch %']
+];
+
+function mediaPosts() {
+  return (state.media || []).slice().sort(function (a, b) {
+    var x = String(a.posted || ''), y = String(b.posted || '');
+    if (x === y) return String(b.title || '').localeCompare(String(a.title || ''));
+    return y.localeCompare(x);
+  });
+}
+
+function mediaTotal(field) {
+  return (state.media || []).reduce(function (n, p) { return n + Number(p[field] || 0); }, 0);
+}
+
+function mediaNum(n) {
+  var v = Number(n || 0);
+  if (v >= 1000000) return (Math.round(v / 100000) / 10) + 'm';
+  if (v >= 1000) return (Math.round(v / 100) / 10) + 'k';
+  return String(v);
+}
+
+function render_media() {
+  var posts = mediaPosts();
+  var views = mediaTotal('views');
+  var best = posts.slice().sort(function (a, b) { return Number(b.views || 0) - Number(a.views || 0); })[0];
+  var avg = posts.length ? Math.round(views / posts.length) : 0;
+
+  var stats = '<div class="stats-row">' +
+    '<div class="stat-line"><span class="stat-label">Views</span><span class="stat-value">' + mediaNum(views) + '</span></div>' +
+    '<div class="stat-line"><span class="stat-label">Posts</span><span class="stat-value">' + posts.length + '</span></div>' +
+    '<div class="stat-line"><span class="stat-label">Average</span><span class="stat-value">' + mediaNum(avg) + '<small>per post</small></span></div>' +
+    '<div class="stat-line"><span class="stat-label">Best post</span><span class="stat-value">' + (best ? mediaNum(best.views) : '&mdash;') + '</span></div>' +
+    '</div>';
+
+  var rows = posts.map(function (p) {
+    var cells = MEDIA_FIELDS.map(function (f) {
+      return '<label class="media-cell">' +
+        '<input class="field" type="number" min="0" step="1" value="' + Number(p[f[0]] || 0) + '"' +
+        ' data-change="media-metric" data-id="' + esc(p.id) + '" data-field="' + f[0] + '" aria-label="' + f[1] + '">' +
+        '<span class="tiny muted">' + f[1] + '</span></label>';
+    }).join('');
+    return '<div class="media-row">' +
+      '<div class="media-main">' +
+        '<div class="media-title">' + esc(p.title) +
+          (p.link ? ' <a class="tiny" href="' + esc(p.link) + '" target="_blank" rel="noopener">open</a>' : '') + '</div>' +
+        '<div class="tiny muted">' + (p.platform ? esc(p.platform) : 'no platform') +
+          (p.posted ? ' \u00b7 ' + esc(fmtShort(p.posted)) : '') +
+          (p.note ? ' \u00b7 ' + esc(p.note) : '') + '</div>' +
+      '</div>' +
+      '<div class="media-nums">' + cells + '</div>' +
+      '<button class="icon-btn mini" data-action="del-media" data-id="' + esc(p.id) + '" aria-label="Remove post">\u00d7</button>' +
+      '</div>';
+  }).join('') || '<div class="empty">No posts yet. Add the first one below. Views, likes, saves and watch-through get a column each, so a feed can drop straight in when it is ready.</div>';
+
+  var platforms = ['instagram', 'tiktok', 'youtube', 'shorts', 'other'];
+  var options = platforms.map(function (p) { return '<option value="' + p + '">' + p + '</option>'; }).join('');
+
+  return '' +
+    '<div class="block" style="border-top:0;padding-top:0">' + stats + '</div>' +
+    '<div class="block"><div class="block-head"><h3>Posts</h3>' +
+      '<span class="tiny muted">' + posts.length + ' tracked</span></div>' +
+      '<div class="media-list">' + rows + '</div></div>' +
+    '<div class="block"><div class="block-head"><h3>Add a post</h3></div>' +
+      '<form data-form="media" class="form-row">' +
+        '<input class="field grow" name="title" placeholder="Post title" required>' +
+        '<select class="field compact" name="platform" style="flex:0 0 130px">' + options + '</select>' +
+        '<input class="field compact" type="date" name="posted" style="flex:0 0 150px">' +
+        '<input class="field compact" type="number" min="0" name="views" placeholder="views" style="flex:0 0 100px">' +
+        '<input class="field compact" type="number" min="0" name="likes" placeholder="likes" style="flex:0 0 100px">' +
+        '<input class="field compact" type="number" min="0" name="saves" placeholder="saves" style="flex:0 0 100px">' +
+        '<input class="field compact" name="link" placeholder="link" style="flex:0 0 190px">' +
+        '<button class="pill primary" type="submit">Add post</button>' +
+      '</form>' +
+      '<p class="tiny muted" style="margin-top:10px">Saved to the Media tab of the Sheet. The numbers here are what you type; the live feed is a separate job.</p>' +
+    '</div>';
+}
+
+ACTIONS['intl-tab'] = function (el) {
+  ui.intlTab = el.dataset.tab === 'media' ? 'media' : 'board';
+  render();
+};
+
+ACTIONS['del-media'] = function (el) {
+  if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'Sure?'; return; }
+  queueDelete('media', el.dataset.id);
+  state.media = (state.media || []).filter(function (p) { return p.id !== el.dataset.id; });
+  save(); render(); toast('Post removed');
+};
+
+CHANGES['media-metric'] = function (el) {
+  var p = (state.media || []).filter(function (x) { return x.id === el.dataset.id; })[0];
+  if (!p) return;
+  p[el.dataset.field] = Math.max(0, Number(el.value || 0));
+  save(); render();
+};
+
+FORMS.media = function (f) {
+  var d = new FormData(f);
+  var title = String(d.get('title') || '').trim();
+  if (!title) { toast('Give the post a title'); return; }
+  state.media = state.media || [];
+  state.media.push({
+    id: uid('md'),
+    title: title,
+    platform: String(d.get('platform') || 'other').trim().toLowerCase(),
+    posted: String(d.get('posted') || todayISO()),
+    views: Number(d.get('views') || 0),
+    likes: Number(d.get('likes') || 0),
+    comments: 0,
+    saves: Number(d.get('saves') || 0),
+    watch: 0,
+    link: String(d.get('link') || '').trim(),
+    note: ''
+  });
+  save(); render(); toast('Post added');
+};
+
 /* ================= plans ================= */
 
 function render_plans() {
@@ -2085,6 +2244,14 @@ function calcHTML() {
 }
 
 function render_intl() {
+  if (!ui.intlTab) ui.intlTab = 'board';
+  var subTabs = '<div class="tabs" style="margin-bottom:14px">' +
+    '<button data-action="intl-tab" data-tab="board" class="' + (ui.intlTab !== 'media' ? 'active' : '') + '">' +
+      '<span class="chip-ic">' + icon('intl') + '</span>Board</button>' +
+    '<button data-action="intl-tab" data-tab="media" class="' + (ui.intlTab === 'media' ? 'active' : '') + '">' +
+      '<span class="chip-ic">' + icon('media') + '</span>Media</button>' +
+    '</div>';
+  if (ui.intlTab === 'media') return subTabs + render_media();
   var cols = STAGES.map(function (s) {
     var items = state.intl.filter(function (x) { return (x.stage || 'todo') === s[0]; });
     var cards = items.map(function (x) {
@@ -2103,7 +2270,7 @@ function render_intl() {
     return '<div class="col"><h5>' + s[1] + '<span>' + items.length + '</span></h5>' + cards + '</div>';
   }).join('');
 
-  return '' +
+  return subTabs +
     '<div class="board">' + cols + '</div>' +
     '<div class="card card-pad" style="margin-top:14px">' +
       '<form data-form="intl" class="form-row">' +
