@@ -328,11 +328,13 @@ ACTIONS.export = function () {
 ACTIONS['quick-add'] = function () { openPalette(true); };
 ACTIONS['open-palette'] = function () { openPalette(false); };
 
-/* read-only: nothing may change while offline or while the Sheet cannot be read */
+/* read-only: nothing may change while offline or while the Sheet cannot be read.
+   A session already running is the one exception: finishing or stopping it only
+   appends a log line, and losing a session he actually did would be worse. */
 var MUTATING = {
   'toggle-task': 1, 'toggle-habit': 1, 'duty-done': 1, 'toggle-topic': 1,
   'del-task': 1, 'del-event': 1, 'del-habit': 1, 'del-duty': 1, 'del-plan': 1, 'del-project': 1, 'del-expense': 1,
-  'commit': 1, 'uncommit': 1, 'start-session': 1, 'sess-more': 1, 'sess-stop': 1,
+  'commit': 1, 'uncommit': 1, 'start-session': 1,
   'rev-do': 1, 'rev-push': 1, 'rev-kill': 1, 'review-done': 1, 'clear-waiting': 1, 'flush-now': 1
 };
 
