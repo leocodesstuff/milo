@@ -13,11 +13,13 @@ var ICONS = {
   plans: '<path d="M6 3v18"/><path d="M6 4.5h11l-2.2 3.2L17 11H6z"/>',
   intl: '<path d="M3.5 9.5L12 4l8.5 5.5v9a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/><path d="M9.5 20.5v-7h5v7"/>',
   finances: '<path d="M4 19.5V5"/><path d="M4 19.5h16"/><path d="M8.5 16v-4M13 16V8M17.5 16v-6"/>',
+  inbox: '<path d="M21 11.5a8.4 8.4 0 01-9 8.4 9.3 9.3 0 01-3.3-.6L4 21l1.7-4.3A8.3 8.3 0 013.6 11.5a8.4 8.4 0 019-8.4 8.4 8.4 0 018.4 8.4z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>'
 };
 
 var VIEWS = [
   { id: 'overview', label: 'Overview', sub: 'Everything at a glance' },
+  { id: 'inbox', label: 'Inbox', sub: 'Lines you send me' },
   { id: 'calendar', label: 'Calendar', sub: 'Month grid and day plan' },
   { id: 'tasks', label: 'Tasks', sub: 'What is left to do' },
   { id: 'projects', label: 'Projects', sub: 'Bigger things, broken into steps' },
@@ -37,8 +39,9 @@ function todayISO() { return iso(new Date()); }
 function addDays(isoStr, n) { var d = parseISO(isoStr); d.setDate(d.getDate() + n); return iso(d); }
 function diffDays(a, b) { return Math.round((parseISO(a) - parseISO(b)) / 86400000); }
 function weekStart(isoStr) {
+  /* the week runs Saturday to Friday, the way his budget week does */
   var d = parseISO(isoStr);
-  var dow = (d.getDay() + 6) % 7;
+  var dow = (d.getDay() + 1) % 7;
   d.setDate(d.getDate() - dow);
   return iso(d);
 }
@@ -157,6 +160,16 @@ function seedData() {
   };
 }
 
+/* the Sheet is the source, so a fresh device starts empty rather than with the
+   sample rows the app was built around */
+function emptyData() {
+  var d = seedData();
+  d.tasks = []; d.events = []; d.projects = []; d.habits = [];
+  d.duties = []; d.plans = []; d.intl = [];
+  d.finances.entries = [];
+  return d;
+}
+
 /* ---------- state ---------- */
 
 var state = null;
@@ -188,16 +201,25 @@ function normalize(d) {
   s.duties = Array.isArray(s.duties) ? s.duties : [];
   s.plans = Array.isArray(s.plans) ? s.plans : [];
   s.intl = Array.isArray(s.intl) ? s.intl : [];
+  s.inbox = Array.isArray(s.inbox) ? s.inbox : [];
   s.finances = s.finances && typeof s.finances === 'object' ? s.finances : { weeklyBudget: 0, entries: [] };
   s.finances.entries = Array.isArray(s.finances.entries) ? s.finances.entries : [];
   s.weeklyBudget = Number(s.weeklyBudget || s.finances.weeklyBudget || 0);
   s.currency = s.currency || 'EGP';
   s.name = s.name || 'there';
   s.sheetSeen = s.sheetSeen && typeof s.sheetSeen === 'object' ? s.sheetSeen : {};
+  s.pushed = s.pushed && typeof s.pushed === 'object' ? s.pushed : {};
+  s.outbox = Array.isArray(s.outbox) ? s.outbox : [];
+  s.scriptUrl = typeof s.scriptUrl === 'string' ? s.scriptUrl : '';
+  s.pushedReady = s.pushedReady === true;
   return s;
 }
 
-function save() { writeStore(); }
+function save() {
+  queueChanges();
+  writeStore();
+  scheduleFlush();
+}
 
 /* ---------- rendering ---------- */
 
@@ -219,7 +241,8 @@ function buildNav() {
   var today = todayISO();
   var open = state.tasks.filter(function (t) { return !t.done; }).length;
   var todayCount = state.events.filter(function (e) { return e.date === today; }).length;
-  var counts = { tasks: open, calendar: todayCount };
+  var waiting = state.inbox.filter(function (m) { return String(m.status || '').toLowerCase() !== 'done'; }).length;
+  var counts = { tasks: open, calendar: todayCount, inbox: waiting };
   nav.innerHTML = VIEWS.map(function (v) {
     var c = counts[v.id];
     return '<button data-action="nav" data-view="' + v.id + '" class="' + (v.id === ui.view ? 'active' : '') + '">' +
@@ -459,6 +482,7 @@ var SHEET_TABS = [
   ['Duties', 'duties'],
   ['Plans', 'plans'],
   ['INTL', 'intl'],
+  ['Inbox', 'inbox'],
   ['Calendar', 'events'],
   ['Finances', 'finances']
 ];
@@ -612,6 +636,7 @@ function mergeSheetList(area, incoming) {
   current.forEach(function (o) {
     if (!o || !o.id || ids[o.id]) return;
     if (o.src === 'sheet') return;
+    if (SAMPLE_IDS[o.id]) return;
     out.push(o);
   });
 
@@ -622,6 +647,7 @@ function applySheetArea(area, rows) {
   var incoming = [];
 
   if (area === 'settings') {
+    state.pushed = state.pushed || {};
     rows.forEach(function (r) {
       var k = String(r.key || '').trim().toLowerCase();
       var v = String(r.value || '').trim();
@@ -632,7 +658,11 @@ function applySheetArea(area, rows) {
         var n = Number(v.replace(/[^0-9.]/g, ''));
         if (!isNaN(n)) { state.weeklyBudget = n; state.finances.weeklyBudget = n; }
       }
+      else if (k === 'scripturl' || k === 'script url') {
+        if (/^https:\/\/script\.google\.com\//.test(v)) state.scriptUrl = v;
+      }
     });
+    state.pushed.weeklyBudget = Number(state.weeklyBudget);
     return;
   }
 
@@ -726,6 +756,20 @@ function applySheetArea(area, rows) {
         sync: []
       });
     });
+  } else if (area === 'inbox') {
+    rows.forEach(function (r) {
+      var message = String(r.message || '').trim();
+      if (!message) return;
+      incoming.push({
+        id: sheetId('inbox', r, String(r.when || '') + '|' + message),
+        when: String(r.when || '').trim(),
+        message: message,
+        status: String(r.status || '').trim().toLowerCase(),
+        reply: String(r.reply || '').trim(),
+        src: 'sheet',
+        sync: []
+      });
+    });
   } else if (area === 'events') {
     rows.forEach(function (r) {
       var title = String(r.title || r.event || '').trim();
@@ -761,7 +805,11 @@ function applySheetArea(area, rows) {
     return;
   }
 
+  var pushedNow = {};
+  incoming.forEach(function (r) { pushedNow[r.id] = rowToValues(area, r); });
   mergeSheetList(area, incoming);
+  state.pushed = state.pushed || {};
+  state.pushed[area] = pushedNow;
 }
 
 function sheetURL(tab) {
@@ -790,15 +838,14 @@ function loadSheet() {
     });
     if (!got) {
       sheetState = { ok: false, at: null, tabs: 0, partial: false, missing: '' };
-      sheetStatus('Sheet: not reachable \u00b7 this device only');
+      updateSheetStatus();
       return;
     }
     sheetState = { ok: true, at: new Date(), tabs: got, partial: missing.length > 0, missing: missing.join(',') };
+    state.pushedReady = true;
     save();
     render();
-    sheetStatus('Sheet: ' + got + ' tabs \u00b7 ' + sheetClock() +
-      (missing.length ? ' \u00b7 ' + missing.length + ' tab' + (missing.length === 1 ? '' : 's') + ' missing' : '') +
-      ' \u00b7 tap to refresh');
+    updateSheetStatus();
   });
 }
 
@@ -847,13 +894,165 @@ ACTIONS.theme = function (el) {
   toast('Theme: ' + (el.getAttribute('data-theme') === 'jarvis' ? 'Jarvis' : 'Graphite'));
 };
 
+/* ---------- write back to the Sheet ----------
+   The page can read the Sheet by itself, but only the little Apps Script in the
+   Sheet can write to it. Every change made here is compared with what we last
+   knew the Sheet held; the differences go into a queue that is saved with the
+   rest of the data and sent when the script is reachable. Nothing is lost if it
+   is not: the queue survives a reload and is retried. */
+
+var WRITE_TABS = {
+  tasks: 'Tasks', events: 'Calendar', projects: 'Projects', habits: 'Habits',
+  duties: 'Duties', plans: 'Plans', intl: 'INTL', finances: 'Finances', inbox: 'Inbox'
+};
+
+function stepsToString(list) {
+  return (list || []).map(function (s) { return (s.done ? 'x ' : '') + s.t; }).join('; ');
+}
+
+function rowToValues(area, row) {
+  if (!row) return {};
+  if (area === 'tasks') return {
+    title: row.title, area: row.area, due: row.due || '', priority: row.priority,
+    done: row.done ? 'yes' : 'no', project: row.project || ''
+  };
+  if (area === 'events') return {
+    date: row.date, start: row.start, end: row.end, title: row.title, area: row.area
+  };
+  if (area === 'projects') return {
+    name: row.name, area: row.area, status: row.status, due: row.due || '', steps: stepsToString(row.steps)
+  };
+  if (area === 'habits') return {
+    name: row.name, target: row.target, days: Object.keys(row.log || {}).sort().join(', ')
+  };
+  if (area === 'duties') return { name: row.name, every: row.every, last: row.last || '' };
+  if (area === 'plans') return { title: row.title, horizon: row.horizon, items: stepsToString(row.items) };
+  if (area === 'intl') return { title: row.title, stage: row.stage, owner: row.owner, note: row.note || '' };
+  if (area === 'inbox') return {
+    when: row.when || '', message: row.message, status: row.status || '', reply: row.reply || ''
+  };
+  if (area === 'finances') return {
+    date: row.date, label: row.label, amount: row.amount, category: row.category, kind: row.kind
+  };
+  return {};
+}
+
+function areaList(area) {
+  return area === 'finances' ? state.finances.entries : state[area];
+}
+
+/* the rows the app shipped with; they must never be written into the Sheet */
+var SAMPLE_IDS = {
+  t1: 1, t2: 1, t3: 1, t4: 1, e1: 1, e2: 1, e3: 1, e4: 1, p1: 1, p2: 1,
+  h1: 1, h2: 1, h3: 1, d1: 1, d2: 1, d3: 1, g1: 1, g2: 1, g3: 1,
+  i1: 1, i2: 1, i3: 1, i4: 1, f1: 1, f2: 1, f3: 1, f4: 1
+};
+
+function pendingChanges() {
+  var out = [];
+  Object.keys(WRITE_TABS).forEach(function (area) {
+    var list = areaList(area) || [];
+    var pushed = (state.pushed && state.pushed[area]) || {};
+    var live = {};
+    list.forEach(function (row) {
+      if (!row || !row.id) return;
+      live[row.id] = 1;
+      if (SAMPLE_IDS[row.id]) return;
+      var vals = rowToValues(area, row);
+      var old = pushed[row.id];
+      if (!old || JSON.stringify(old) !== JSON.stringify(vals)) {
+        out.push({ op: 'upsert', area: area, tab: WRITE_TABS[area], id: row.id, values: vals });
+      }
+    });
+    Object.keys(pushed).forEach(function (id) {
+      if (!live[id]) out.push({ op: 'delete', area: area, tab: WRITE_TABS[area], id: id });
+    });
+  });
+  if (state.pushed && state.pushed.weeklyBudget !== undefined &&
+      Number(state.pushed.weeklyBudget) !== Number(state.weeklyBudget)) {
+    out.push({ op: 'setting', tab: 'Settings', key: 'weeklyBudget', value: String(state.weeklyBudget) });
+  }
+  return out;
+}
+
+function queueChanges() {
+  if (!state.scriptUrl || !state.pushedReady) return;
+  pendingChanges().forEach(function (c) {
+    state.outbox = (state.outbox || []).filter(function (o) {
+      if (o.tab !== c.tab) return true;
+      return c.id ? o.id !== c.id : o.key !== c.key;
+    });
+    state.outbox.push(c);
+  });
+  if (state.outbox.length > 400) state.outbox = state.outbox.slice(-400);
+}
+
+var flushing = false;
+
+function flushOutbox() {
+  if (flushing || !state.scriptUrl || !state.outbox || !state.outbox.length) return;
+  var batch = state.outbox.slice(0, 25);
+  flushing = true;
+  fetch(state.scriptUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ changes: batch })
+  })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then(function (res) {
+      if (!res || res.ok !== true) throw new Error('not accepted');
+      state.outbox = state.outbox.slice(batch.length);
+      batch.forEach(function (c) {
+        if (c.op === 'delete') {
+          if (state.pushed[c.area]) delete state.pushed[c.area][c.id];
+        } else if (c.op === 'setting') {
+          state.pushed.weeklyBudget = Number(c.value);
+        } else {
+          state.pushed[c.area] = state.pushed[c.area] || {};
+          state.pushed[c.area][c.id] = c.values;
+        }
+      });
+      writeStore();
+      flushing = false;
+      updateSheetStatus();
+      if (state.outbox.length) flushOutbox();
+    })
+    .catch(function () {
+      flushing = false;
+      updateSheetStatus();
+    });
+}
+
+var flushTimer = null;
+
+function scheduleFlush() {
+  if (!state.scriptUrl) return;
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(flushOutbox, 900);
+}
+
+function updateSheetStatus() {
+  var base = sheetState.ok
+    ? 'Sheet: ' + sheetState.tabs + ' tabs \u00b7 ' + sheetClock() +
+      (sheetState.missing ? ' \u00b7 ' + sheetState.missing.split(',').length + ' missing' : '')
+    : 'Sheet: not reachable \u00b7 this device only';
+  var queued = (state && state.outbox) ? state.outbox.length : 0;
+  if (queued) base += ' \u00b7 ' + queued + ' to send';
+  else if (state && state.scriptUrl) base += ' \u00b7 all saved';
+  else base += ' \u00b7 tap to refresh';
+  sheetStatus(base);
+}
+
 /* ---------- boot ---------- */
 
 function boot() {
   var saved = readStore();
   var hashView = (location.hash || '').replace('#', '');
   if (hashView && VIEWS.some(function (v) { return v.id === hashView; })) ui.view = hashView;
-  state = normalize(saved || seedData());
+  state = normalize(saved || (SHEET_ID ? emptyData() : seedData()));
   applyTheme(state.theme || 'graphite');
   if (!saved) save();
   ui.cal = { y: new Date().getFullYear(), m: new Date().getMonth() };
@@ -866,7 +1065,7 @@ function boot() {
   fetch('data.json', { cache: 'no-store' })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (fileData) {
-      if (!fileData || !fileData.meta || saved || sheetState.ok) return;
+      if (!fileData || !fileData.meta || saved || sheetState.ok || SHEET_ID) return;
       state = normalize(fileData);
       save();
       ui.cal = { y: new Date().getFullYear(), m: new Date().getMonth() };
@@ -1535,6 +1734,59 @@ CHANGES.calc = function (el) {
   if (p) p.textContent = n.pct + '%';
   if (t) t.textContent = money(n.total);
   save();
+};
+
+/* ================= inbox ================= */
+
+function inboxStatus(m) {
+  var s = String(m.status || '').toLowerCase();
+  if (s === 'done') return 'answered';
+  if (s === 'open' || s === 'acting') return 'on it';
+  if (s === 'parked') return 'parked';
+  return 'waiting';
+}
+
+function render_inbox() {
+  var list = (state.inbox || []).slice().reverse();
+  var rows = list.map(function (m) {
+    var tag = inboxStatus(m);
+    var tagClass = tag === 'answered' ? 'done' : (tag === 'waiting' ? '' : 'med');
+    var reply = String(m.reply || '').trim();
+    return '<div class="duty" style="flex-direction:column;align-items:stretch;gap:8px">' +
+      '<div class="spread"><span class="tiny muted">' + esc(m.when || '') + '</span>' +
+        '<span class="tag ' + tagClass + '">' + esc(tag) + '</span></div>' +
+      '<div class="title" style="white-space:pre-wrap">' + esc(m.message) + '</div>' +
+      (reply ? '<div class="small" style="border-left:2px solid var(--basil);padding-left:10px;color:var(--birch);white-space:pre-wrap">' + esc(reply) + '</div>' : '') +
+      '</div>';
+  }).join('') || '<div class="empty" style="margin:12px">Nothing yet. Type a line above and it lands in the Sheet; the answer shows up here.</div>';
+
+  return '' +
+    '<div class="card card-pad">' +
+      '<form data-form="inbox" class="form-row">' +
+        '<input class="field grow" id="inboxText" name="message" placeholder="Remind me to call the dentist, or move a study block" required>' +
+        '<button class="pill primary" type="submit">Send</button>' +
+      '</form>' +
+      '<p class="tiny muted" style="margin-top:10px">It goes into the Inbox tab of your Sheet. The reply shows up here the next time the app loads.</p>' +
+    '</div>' +
+    '<div class="card" style="margin-top:14px">' + rows + '</div>';
+}
+
+FORMS.inbox = function (f) {
+  var d = new FormData(f);
+  var text = String(d.get('message') || '').trim();
+  if (!text) return;
+  var now = new Date();
+  state.inbox.push({
+    id: uid('msg'),
+    when: todayISO() + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()),
+    message: text,
+    status: '',
+    reply: '',
+    src: 'local'
+  });
+  save();
+  render();
+  toast('Sent to the Sheet');
 };
 
 /* ================= finances ================= */

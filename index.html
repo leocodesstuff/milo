@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#26251f" id="themeColor">
 <title>Milo</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Milo">
 <link rel="stylesheet" href="styles.css">
 <script>
   /* paint the saved theme before anything shows, so it does not flash the other one */
@@ -16,6 +22,12 @@
       if (tc) tc.setAttribute('content', s.theme === 'jarvis' ? '#04080b' : '#26251f');
     }
   } catch (e) {}
+  /* the service worker is only here so Chrome offers "Install app" */
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  }
 </script>
 </head>
 <body>
