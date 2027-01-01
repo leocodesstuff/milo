@@ -29,7 +29,10 @@ var VIEWS = [
   { id: 'plans', label: 'Plans', sub: 'Goals and milestones' },
   { id: 'intl', label: 'INTL', sub: 'Store launch board' },
   { id: 'finances', label: 'Finances', sub: 'Budget and spending' },
-  { id: 'settings', label: 'Settings', sub: 'Name, money, script and theme' }
+  { id: 'finals', label: 'Finals', sub: 'Papers, rooms, topics and the mark still needed' },
+  { id: 'review', label: 'Review', sub: 'Sunday: do, push or kill' },
+  { id: 'settings', label: 'Settings', sub: 'Name, money, script and theme' },
+  { id: 'task', label: 'Task', sub: 'First step, steps and estimate', hidden: true }
 ];
 
 /* ---------- date helpers ---------- */
@@ -213,6 +216,20 @@ function normalize(d) {
   s.pushed = s.pushed && typeof s.pushed === 'object' ? s.pushed : {};
   s.outbox = Array.isArray(s.outbox) ? s.outbox : [];
   s.scriptUrl = typeof s.scriptUrl === 'string' ? s.scriptUrl : '';
+  s.sessions = Array.isArray(s.sessions) ? s.sessions : [];
+  s.finals = Array.isArray(s.finals) ? s.finals : [];
+  s.session = s.session && typeof s.session === 'object' ? s.session : null;
+  s.reward = typeof s.reward === 'string' ? s.reward : '';
+  s.lastReview = typeof s.lastReview === 'string' ? s.lastReview : '';
+  s.tasks.forEach(function (t) {
+    t.next = typeof t.next === 'string' ? t.next : '';
+    t.steps = Array.isArray(t.steps) ? t.steps : (t.steps ? splitSteps(t.steps) : []);
+    t.est = Number(t.est || 0);
+    t.commit = typeof t.commit === 'string' ? t.commit : '';
+    t.focus = Number(t.focus || 0);
+    t.moved = Number(t.moved || 0);
+    t.touched = typeof t.touched === 'string' ? t.touched : '';
+  });
   s.pushedReady = s.pushedReady === true;
   return s;
 }
@@ -232,7 +249,7 @@ function render(animate) {
   buildNav();
   var host = document.getElementById('views');
   var fn = window['render_' + v.id];
-  host.innerHTML = '<section class="view' + (animate ? ' fade' : '') + '">' + (fn ? fn() : '<p class="muted">Missing view</p>') + '</section>';
+  host.innerHTML = sessionBar() + '<section class="view' + (animate ? ' fade' : '') + '">' + (fn ? fn() : '<p class="muted">Missing view</p>') + '</section>';
   document.body.classList.remove('menu-open');
   var af = host.querySelector('[data-autofocus]');
   if (af) af.focus();
@@ -245,7 +262,7 @@ function buildNav() {
   var todayCount = state.events.filter(function (e) { return e.date === today; }).length;
   var waiting = state.inbox.filter(function (m) { return String(m.status || '').toLowerCase() !== 'done'; }).length;
   var counts = { tasks: open, calendar: todayCount, inbox: waiting };
-  nav.innerHTML = VIEWS.map(function (v) {
+  nav.innerHTML = VIEWS.filter(function (v) { return !v.hidden; }).map(function (v) {
     var c = counts[v.id];
     return '<button data-action="nav" data-view="' + v.id + '" class="' + (v.id === ui.view ? 'active' : '') + '">' +
       icon(v.id) + '<span>' + esc(v.label) + '</span>' +
@@ -319,7 +336,7 @@ var CHANGES = {};
 /* ---------- command palette ---------- */
 
 function paletteItems(q) {
-  var items = VIEWS.map(function (v) {
+  var items = VIEWS.filter(function (v) { return !v.hidden; }).map(function (v) {
     return { label: v.label, kind: 'Go to', run: function () { setView(v.id); } };
   });
   items.push({ label: 'Add a task', kind: 'New', run: function () { ui.view = 'tasks'; render(); var i = document.getElementById('taskTitle'); if (i) i.focus(); } });
@@ -488,7 +505,9 @@ var SHEET_TABS = [
   ['INTL', 'intl', 1573894507],
   ['Inbox', 'inbox', 2057398450],
   ['Calendar', 'events', 1595874584],
-  ['Finances', 'finances', 1277802313]
+  ['Finances', 'finances', 1277802313],
+  ['Sessions', 'sessions', 891220088],
+  ['Finals', 'finals', 1233029171]
 ];
 
 var sheetState = { ok: false, at: null, tabs: 0, partial: false, missing: '' };
@@ -665,6 +684,8 @@ function applySheetArea(area, rows) {
       else if (k === 'scripturl' || k === 'script url') {
         if (/^https:\/\/script\.google\.com\//.test(v)) state.scriptUrl = v;
       }
+      else if (k === 'reward') state.reward = v;
+      else if (k === 'lastreview' || k === 'last review') state.lastReview = v;
       else if (k === 'theme') {
         if (/^(graphite|jarvis)$/.test(v.toLowerCase())) applyTheme(v.toLowerCase());
       }
@@ -675,7 +696,8 @@ function applySheetArea(area, rows) {
       currency: String(state.currency || ''),
       weeklyBudget: String(state.weeklyBudget || 0),
       scriptUrl: String(state.scriptUrl || ''),
-      theme: String(state.theme || 'graphite')
+      theme: String(state.theme || 'graphite'),
+      reward: String(state.reward || '')
     };
     return;
   }
@@ -693,8 +715,15 @@ function applySheetArea(area, rows) {
         priority: pr === 'medium' ? 'med' : pr,
         done: yes(r.done),
         project: String(r.project || '').trim(),
+        next: String(r.next || '').trim(),
+        steps: splitSteps(r.steps),
+        est: Number(String(r.est || '').replace(/[^0-9.]/g, '')) || 0,
+        commit: normDate(r.commit),
+        focus: Number(r.focus || 0),
+        moved: Number(r.moved || 0),
+        touched: normDate(r.touched),
         src: 'sheet',
-        sync: ['done']
+        sync: ['done', 'next', 'steps', 'est', 'commit', 'focus', 'moved', 'touched']
       });
     });
   } else if (area === 'habits') {
@@ -797,6 +826,43 @@ function applySheetArea(area, rows) {
         area: pickOne(r.area, ['uni', 'work', 'personal'], 'personal'),
         src: 'sheet',
         sync: []
+      });
+    });
+  } else if (area === 'sessions') {
+    rows.forEach(function (r) {
+      var started = String(r.started || '').trim();
+      if (!started) return;
+      incoming.push({
+        id: sheetId('sessions', r, started + '|' + (r.task || r.title || '')),
+        task: String(r.task || '').trim(),
+        title: String(r.title || '').trim(),
+        planned: Number(r.planned || 0),
+        reward: String(r.reward || '').trim(),
+        started: started,
+        ended: String(r.ended || '').trim(),
+        outcome: String(r.outcome || 'done').trim(),
+        note: String(r.note || '').trim(),
+        src: 'sheet',
+        sync: []
+      });
+    });
+  } else if (area === 'finals') {
+    rows.forEach(function (r) {
+      var subject = String(r.subject || r.paper || '').trim();
+      if (!subject) return;
+      incoming.push({
+        id: sheetId('finals', r, subject),
+        subject: subject,
+        paper: String(r.paper || '').trim(),
+        date: normDate(r.date),
+        start: normTime(r.start),
+        end: normTime(r.end),
+        room: String(r.room || '').trim(),
+        topics: splitSteps(r.topics),
+        mark: String(r.mark || '').trim(),
+        note: String(r.note || '').trim(),
+        src: 'sheet',
+        sync: ['topics']
       });
     });
   } else if (area === 'finances') {
@@ -918,7 +984,8 @@ ACTIONS.theme = function (el) {
 
 var WRITE_TABS = {
   tasks: 'Tasks', events: 'Calendar', projects: 'Projects', habits: 'Habits',
-  duties: 'Duties', plans: 'Plans', intl: 'INTL', finances: 'Finances', inbox: 'Inbox'
+  duties: 'Duties', plans: 'Plans', intl: 'INTL', finances: 'Finances', inbox: 'Inbox',
+  sessions: 'Sessions', finals: 'Finals'
 };
 
 function stepsToString(list) {
@@ -929,7 +996,20 @@ function rowToValues(area, row) {
   if (!row) return {};
   if (area === 'tasks') return {
     title: row.title, area: row.area, due: row.due || '', priority: row.priority,
-    done: row.done ? 'yes' : 'no', project: row.project || ''
+    done: row.done ? 'yes' : 'no', project: row.project || '',
+    next: row.next || '', steps: stepsToString(row.steps), est: Number(row.est || 0),
+    commit: row.commit || '', focus: Number(row.focus || 0), moved: Number(row.moved || 0),
+    touched: row.touched || ''
+  };
+  if (area === 'sessions') return {
+    task: row.task || '', title: row.title || '', planned: Number(row.planned || 0),
+    reward: row.reward || '', started: row.started || '', ended: row.ended || '',
+    outcome: row.outcome || 'done', note: row.note || ''
+  };
+  if (area === 'finals') return {
+    subject: row.subject, paper: row.paper || '', date: row.date || '', start: row.start || '',
+    end: row.end || '', room: row.room || '', topics: stepsToString(row.topics),
+    mark: row.mark || '', note: row.note || ''
   };
   if (area === 'events') return {
     date: row.date, start: row.start, end: row.end, title: row.title, area: row.area
@@ -988,11 +1068,13 @@ function pendingChanges() {
     currency: String(state.currency || ''),
     weeklyBudget: String(state.weeklyBudget || 0),
     scriptUrl: String(state.scriptUrl || ''),
-    theme: String(state.theme || 'graphite')
+    theme: String(state.theme || 'graphite'),
+    reward: String(state.reward || '')
   };
   var settingsOld = (state.pushed && state.pushed.settings) || null;
   if (settingsOld) {
     Object.keys(settingsNow).forEach(function (k) {
+      if (k === 'scriptUrl' && !settingsNow[k]) return; /* clearing the link means stop syncing, not a row to write */
       var was = settingsOld[k] === undefined ? '' : String(settingsOld[k]);
       if (was !== settingsNow[k]) {
         out.push({ op: 'setting', tab: 'Settings', key: k, value: settingsNow[k] });
@@ -1155,67 +1237,126 @@ function dutyNext(duty) {
 
 function render_overview() {
   var t = todayISO();
-  var events = state.events.filter(function (e) { return e.date === t; }).sort(function (a, b) { return (a.start || '') < (b.start || '') ? -1 : 1; });
-  var due = openTasks().filter(function (x) { return x.due && x.due <= t; });
-  var soon = openTasks().filter(function (x) { return x.due && x.due > t; }).sort(function (a, b) { return a.due < b.due ? -1 : 1; });
-  var overdue = openTasks().filter(function (x) { return x.due && x.due < t; }).length;
-  var budget = Number(state.finances.weeklyBudget || state.weeklyBudget || 0);
+  var events = eventsOn(t);
+  var committed = committedToday();
+  var open = openTasks();
+  var overdue = open.filter(function (x) { return x.due && x.due < t; });
+  var soon = open.filter(function (x) { return x.due && x.due > t && diffDays(x.due, t) <= 7; });
+  var planned = committed.reduce(function (sum, x) { return sum + Number(x.est || 0); }, 0);
+  var free = freeMinutesToday();
+  var over = planned > 0 && planned > free;
+  var safe = safeToSpend();
   var spent = weekSpendNow();
-  var pct = budget ? Math.min(100, Math.round(spent / budget * 100)) : 0;
-  var streakBest = state.habits.reduce(function (m, h) { return Math.max(m, habitStreak(h)); }, 0);
+  var budget = Number(state.finances.weeklyBudget || state.weeklyBudget || 0);
   var hour = new Date().getHours();
   var hi = hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  var d = new Date();
+  var f = nextFinal();
+  var reviewDue = new Date().getDay() === 0 || !state.lastReview || diffDays(t, state.lastReview) >= 7;
+
+  var rows = committed.map(function (x, i) {
+    var running = state.session && state.session.task === x.id;
+    return '<div class="commit-row">' +
+      '<span class="commit-num">' + (i + 1) + '</span>' +
+      '<div style="min-width:0;flex:1">' +
+        '<button class="linklike" data-action="open-task" data-id="' + esc(x.id) + '">' + esc(x.title) + '</button>' +
+        '<div class="tiny ' + (x.next ? 'muted' : 'warn') + '">' + (x.next ? esc(x.next) : 'no first step yet') + '</div>' +
+      '</div>' +
+      '<span class="tag">' + (x.est ? fmtMin(x.est) : 'no est') + '</span>' +
+      (running
+        ? '<span class="tag basil">running</span>'
+        : '<button class="pill small primary" data-action="start-session" data-id="' + esc(x.id) + '">Start</button>') +
+      '<button class="icon-btn mini" data-action="uncommit" data-id="' + esc(x.id) + '" title="Not today">×</button>' +
+      '</div>';
+  }).join('') || '<div class="empty">Nothing committed. Pick up to three below.</div>';
+
+  var picked = {};
+  committed.forEach(function (x) { picked[x.id] = 1; });
+  var rank = { high: 0, med: 1, low: 2 };
+  var candidates = open.filter(function (x) { return !picked[x.id]; })
+    .sort(function (a, b) {
+      var ad = a.due || '9999-12-31', bd = b.due || '9999-12-31';
+      if (ad !== bd) return ad < bd ? -1 : 1;
+      return (rank[a.priority] === undefined ? 1 : rank[a.priority]) - (rank[b.priority] === undefined ? 1 : rank[b.priority]);
+    }).slice(0, 4);
+  var slots = 3 - committed.length;
+  var picker = slots <= 0 ? '' : (candidates.length
+    ? '<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:12px">' + candidates.map(function (x) {
+        return '<button class="pill small" data-action="commit" data-id="' + esc(x.id) + '">+ ' + esc(x.title) +
+          (x.due ? ' · ' + esc(fmtShort(x.due)) : '') + '</button>';
+      }).join('') + '</div>'
+    : '<p class="tiny muted" style="margin-top:12px">No open tasks left to pick.</p>');
+
+  var fitPct = free ? Math.min(100, Math.round(planned / free * 100)) : (planned ? 100 : 0);
+  var fit = committed.length
+    ? '<div class="spread" style="margin-top:14px"><span class="small ' + (over ? 'warn' : 'muted') + '">' +
+        (planned ? fmtMin(planned) + ' planned of ' + fmtMin(free) + ' free today' : 'No estimates yet') + '</span>' +
+        '<span class="small ' + (over ? 'warn' : 'muted') + '">' + (over ? 'does not fit' : '') + '</span></div>' +
+      '<div class="bar ' + (over ? '' : 'basil') + '" style="margin-top:6px"><span style="width:' + fitPct + '%"></span></div>' +
+      (over ? '<p class="tiny warn" style="margin-top:6px">' + fmtMin(planned - free) + ' more than the day holds. Push one or drop it.</p>' : '')
+    : '';
 
   var agenda = events.length ? events.map(function (e) {
     return '<div class="agenda-item">' +
-      '<div class="agenda-time">' + esc(e.start || '--:--') + (e.end ? '–' + esc(e.end) : '') + '</div>' +
+      '<div class="agenda-time">' + esc(e.start || '--:--') + (e.end ? '\u2013' + esc(e.end) : '') + '</div>' +
       '<div><div class="title">' + esc(e.title) + '</div>' +
       (e.area ? '<span class="tag ' + esc(e.area) + '">' + esc(e.area) + '</span>' : '') + '</div>' +
-      '<button class="icon-btn mini" data-action="del-event" data-id="' + esc(e.id) + '" title="Remove">×</button>' +
       '</div>';
-  }).join('') : '<div class="empty">No events today. Add one from the calendar.</div>';
+  }).join('') : '<div class="empty">Nothing in the calendar today.</div>';
 
-  var taskLines = (due.concat(soon).slice(0, 6)).map(function (x) {
-    return '<div class="task-line ' + (x.done ? 'done' : '') + '">' +
-      '<button class="check ' + (x.done ? 'on' : '') + '" data-action="toggle-task" data-id="' + esc(x.id) + '" aria-label="Toggle"></button>' +
-      '<span class="title">' + esc(x.title) + '</span>' +
-      (x.due ? '<span class="tag ' + (x.due < t ? 'high' : '') + '">' + (x.due < t ? 'overdue ' : '') + esc(fmtShort(x.due)) + '</span>' : '') +
+  var finalLine = f ? (function () {
+    var days = diffDays(f.date, t);
+    var topics = f.topics || [];
+    var done = topics.filter(function (x) { return x.done; }).length;
+    return '<div class="card card-pad" style="margin-top:14px">' +
+      '<div class="spread"><div><div class="tiny muted">Next paper</div>' +
+      '<div class="title" style="font-weight:600">' + esc(f.subject) + '</div>' +
+      '<div class="tiny muted">' + (days === 0 ? 'today' : days === 1 ? 'tomorrow' : days + ' days') +
+      (f.start ? ' · ' + esc(f.start) : '') + (f.room ? ' · ' + esc(f.room) : '') + '</div></div>' +
+      '<button class="pill small" data-action="nav" data-view="finals">Finals</button></div>' +
+      '<div class="spread" style="margin-top:10px"><span class="tiny muted">' + done + ' of ' + topics.length + ' topics</span>' +
+      (f.mark ? '<span class="tiny muted">' + esc(f.mark) + '</span>' : '') + '</div>' +
+      '<div class="bar basil" style="margin-top:6px"><span style="width:' + (topics.length ? Math.round(done / topics.length * 100) : 0) + '%"></span></div>' +
       '</div>';
-  }).join('') || '<div class="empty">Nothing pending. Suspicious.</div>';
-
-  var habitChips = state.habits.map(function (h) {
-    var on = habitDone(h, t);
-    return '<button class="pill ' + (on ? 'primary' : '') + ' small" data-action="toggle-habit" data-id="' + esc(h.id) + '" data-day="' + t + '">' +
-      (on ? '✓ ' : '') + esc(h.name) + '</button>';
-  }).join(' ') || '<p class="muted small">No habits yet.</p>';
+  })() : '';
 
   return '' +
     '<div class="hero">' +
       '<div><h2>' + hi + ', ' + esc(state.name) + '.</h2>' +
-      '<p class="sub">' + esc(fmtDay(t)) + ' · ' + events.length + ' event' + (events.length === 1 ? '' : 's') + ' · ' +
-      openTasks().length + ' open task' + (openTasks().length === 1 ? '' : 's') +
-      (overdue ? ' · ' + overdue + ' overdue' : '') + '</p></div>' +
-      '<div class="daynum">' + d.getDate() + '</div>' +
-    '</div>' +
-    '<div class="grid cols-4" style="margin-top:14px">' +
-      '<div class="card stat"><div class="label">Open tasks</div><div class="value">' + openTasks().length + '</div></div>' +
-      '<div class="card stat"><div class="label">Today</div><div class="value">' + events.length + ' <small>events</small></div></div>' +
-      '<div class="card stat"><div class="label">Best habit streak</div><div class="value">' + streakBest + ' <small>days</small></div></div>' +
-      '<div class="card stat"><div class="label">Spent this week</div><div class="value">' + Math.round(spent) + ' <small>' + esc(state.currency) + '</small></div></div>' +
+      '<p class="sub">' + esc(fmtDay(t)) + ' · ' + committed.length + ' of 3 committed · ' + events.length +
+      ' event' + (events.length === 1 ? '' : 's') + (overdue.length ? ' · ' + overdue.length + ' overdue' : '') + '</p></div>' +
+      '<div class="daynum">' + new Date().getDate() + '</div>' +
     '</div>' +
     '<div class="grid cols-2" style="margin-top:14px;align-items:start">' +
-      '<div class="card card-pad"><div class="spread" style="margin-bottom:6px"><h3 style="font-size:15px">Today</h3>' +
-        '<button class="pill small" data-action="nav" data-view="calendar">Open calendar</button></div>' +
-        '<div class="agenda">' + agenda + '</div></div>' +
+      '<div class="card card-pad">' +
+        '<div class="spread" style="margin-bottom:4px"><h3 style="font-size:15px">Today</h3>' +
+          '<span class="tiny muted">' + committed.length + ' of 3</span></div>' +
+        '<p class="tiny muted" style="margin-bottom:12px">Three things, decided. Everything else waits.</p>' +
+        rows + picker + fit +
+      '</div>' +
       '<div class="stack">' +
-        '<div class="card card-pad"><h3 style="font-size:15px;margin-bottom:10px">Tasks</h3>' + taskLines + '</div>' +
-        '<div class="card card-pad"><h3 style="font-size:15px;margin-bottom:10px">Habits today</h3>' +
-          '<div class="row" style="flex-wrap:wrap;gap:6px">' + habitChips + '</div></div>' +
-        '<div class="card card-pad"><div class="spread"><h3 style="font-size:15px">This week</h3>' +
-          '<span class="small muted">' + Math.round(spent) + ' / ' + budget + ' ' + esc(state.currency) + '</span></div>' +
-          '<div class="bar ' + (pct > 90 ? '' : 'basil') + '" style="margin-top:12px"><span style="width:' + pct + '%"></span></div>' +
-          '<p class="tiny muted" style="margin-top:8px">' + (budget ? (budget - spent >= 0 ? Math.round(budget - spent) + ' left this week' : Math.round(spent - budget) + ' over budget') : 'Set a weekly budget in Finances') + '</p></div>' +
+        '<div class="card card-pad"><h3 style="font-size:15px;margin-bottom:10px">The day</h3>' +
+          '<div class="agenda">' + agenda + '</div></div>' +
+        '<div class="grid cols-2" style="margin-top:0">' +
+          '<div class="card stat"><div class="label">Safe to spend</div><div class="value">' +
+            (safe === null ? '—' : safe + ' <small>' + esc(state.currency) + '</small>') + '</div>' +
+            '<p class="tiny muted" style="margin-top:8px">' +
+            (budget ? Math.round(Math.max(0, budget - spent)) + ' left, ' + daysLeftInWeek() + ' day' + (daysLeftInWeek() === 1 ? '' : 's') + ' to Friday' : 'Set a budget in Settings') +
+            '</p></div>' +
+          '<div class="card stat"><div class="label">Open tasks</div><div class="value">' + open.length + '</div>' +
+            '<p class="tiny muted" style="margin-top:8px">' + soon.length + ' due this week</p></div>' +
+        '</div>' +
+        finalLine +
+      '</div>' +
+    '</div>' +
+    '<div class="card card-pad" style="margin-top:14px">' +
+      '<div class="spread" style="align-items:center;gap:10px">' +
+        '<div><div class="small">Everything else</div><div class="tiny muted">' + open.length + ' open · ' +
+          overdue.length + ' overdue · ' + soon.length + ' due in the next week' +
+          (reviewDue ? ' · review due' : '') + '</div></div>' +
+        '<div class="row" style="gap:6px">' +
+          '<button class="pill small" data-action="nav" data-view="tasks">All tasks</button>' +
+          '<button class="pill small ' + (reviewDue ? 'primary' : '') + '" data-action="nav" data-view="review">Review</button>' +
+        '</div>' +
       '</div>' +
     '</div>';
 }
@@ -1341,13 +1482,20 @@ function render_tasks() {
   function line(x) {
     var overdue = x.due && x.due < t && !x.done;
     var proj = state.projects.filter(function (p) { return p.id === x.project; })[0];
-    return '<div class="task-line ' + (x.done ? 'done' : '') + '">' +
+    var running = state.session && state.session.task === x.id;
+    return '<div class="task-line two ' + (x.done ? 'done' : '') + '">' +
       '<button class="check ' + (x.done ? 'on' : '') + '" data-action="toggle-task" data-id="' + esc(x.id) + '"></button>' +
-      '<span class="title">' + esc(x.title) +
-        (proj ? ' <span class="tiny muted">· ' + esc(proj.name) + '</span>' : '') + '</span>' +
+      '<div style="min-width:0;flex:1">' +
+        '<button class="linklike" data-action="open-task" data-id="' + esc(x.id) + '">' + esc(x.title) + '</button>' +
+        (proj ? ' <span class="tiny muted">· ' + esc(proj.name) + '</span>' : '') +
+        (x.next ? '<div class="tiny muted">' + esc(x.next) + '</div>' : '') +
+      '</div>' +
+      (x.est ? '<span class="tag">' + fmtMin(x.est) + '</span>' : '') +
       (x.area ? '<span class="tag ' + esc(x.area) + '">' + esc(x.area) + '</span>' : '') +
-      (x.priority ? '<span class="tag ' + esc(x.priority) + '">' + esc(x.priority) + '</span>' : '') +
+      (x.priority && x.priority !== 'med' ? '<span class="tag ' + esc(x.priority) + '">' + esc(x.priority) + '</span>' : '') +
       (x.due ? '<span class="tag ' + (overdue ? 'high' : '') + '">' + esc(fmtShort(x.due)) + '</span>' : '') +
+      (x.done ? '' : (running ? '<span class="tag basil">running</span>'
+        : '<button class="pill small" data-action="start-session" data-id="' + esc(x.id) + '">Start</button>')) +
       '<button class="icon-btn mini" data-action="del-task" data-id="' + esc(x.id) + '">×</button>' +
       '</div>';
   }
@@ -1985,6 +2133,8 @@ function render_settings() {
           '<label class="tiny muted" for="setBudget" style="display:block;margin-top:12px">Weekly budget</label>' +
           '<input class="field" id="setBudget" name="weeklyBudget" type="number" min="0" step="50" value="' + Math.round(Number(state.weeklyBudget || 0)) + '">' +
           '<p class="tiny muted" style="margin-top:6px">The week runs Saturday to Friday.</p>' +
+          '<label class="tiny muted" for="setReward" style="display:block;margin-top:12px">Reward after a session</label>' +
+          '<input class="field" id="setReward" name="reward" value="' + esc(state.reward || '') + '" placeholder="coffee, a walk, two songs">' +
           '<label class="tiny muted" for="setUrl" style="display:block;margin-top:12px">Apps Script link</label>' +
           '<input class="field" id="setUrl" name="scriptUrl" value="' + esc(state.scriptUrl || '') + '" placeholder="https://script.google.com/macros/s/.../exec">' +
           '<p class="tiny muted" style="margin-top:6px">This is what lets the page write back to the Sheet. Leave it empty to keep everything on this device.</p>' +
@@ -2025,6 +2175,8 @@ FORMS.settings = function (f) {
     state.finances.weeklyBudget = budget;
     changed.push('budget');
   }
+  var reward = String(d.get('reward') || '').trim();
+  if (reward !== state.reward) { state.reward = reward; changed.push('reward'); }
   if (url !== state.scriptUrl) { state.scriptUrl = url; changed.push('script link'); }
   save();
   render();
@@ -2036,4 +2188,376 @@ ACTIONS['flush-now'] = function () {
   if (!state.outbox || !state.outbox.length) { toast('Nothing waiting to send'); return; }
   flushOutbox();
   toast('Sending\u2026');
+};
+
+
+/* ================= today, commitment, sessions, finals, review ================= */
+
+var CHECK_MIN = 10;
+
+function taskById(id) {
+  return state.tasks.filter(function (x) { return x.id === id; })[0] || null;
+}
+function committedToday() {
+  var t = todayISO();
+  return state.tasks.filter(function (x) { return !x.done && x.commit === t; })
+    .sort(function (a, b) { return (a.focus || 9) - (b.focus || 9); });
+}
+function commitTask(x) {
+  var t = todayISO();
+  var used = committedToday().map(function (c) { return c.focus || 0; });
+  var slot = 1;
+  while (used.indexOf(slot) > -1) slot++;
+  x.commit = t; x.focus = slot; x.touched = t;
+}
+function minutesOf(hhmm) {
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || ''));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+function freeMinutesToday() {
+  var t = todayISO();
+  var now = new Date();
+  var start = Math.max(8 * 60, now.getHours() * 60 + now.getMinutes());
+  var end = 23 * 60;
+  if (start >= end) return 0;
+  var busy = [];
+  state.events.filter(function (e) { return e.date === t; }).forEach(function (e) {
+    var s = minutesOf(e.start);
+    if (s === null) return;
+    var f = minutesOf(e.end);
+    if (f === null) f = s + 60;
+    s = Math.max(s, start); f = Math.min(f, end);
+    if (f > s) busy.push([s, f]);
+  });
+  busy.sort(function (a, b) { return a[0] - b[0]; });
+  var union = 0, curS = null, curE = null;
+  busy.forEach(function (b) {
+    if (curS === null) { curS = b[0]; curE = b[1]; return; }
+    if (b[0] <= curE) curE = Math.max(curE, b[1]);
+    else { union += curE - curS; curS = b[0]; curE = b[1]; }
+  });
+  if (curS !== null) union += curE - curS;
+  return Math.max(0, (end - start) - union);
+}
+function fmtMin(m) {
+  m = Math.round(Number(m) || 0);
+  if (m < 60) return m + 'm';
+  var h = Math.floor(m / 60), r = m % 60;
+  return h + 'h' + (r ? ' ' + r + 'm' : '');
+}
+function daysLeftInWeek() {
+  return Math.max(1, 7 - diffDays(todayISO(), weekStart(todayISO())));
+}
+function safeToSpend() {
+  var budget = Number(state.finances.weeklyBudget || state.weeklyBudget || 0);
+  if (!budget) return null;
+  return Math.max(0, Math.round((budget - weekSpendNow()) / daysLeftInWeek()));
+}
+function nextFinal() {
+  var t = todayISO();
+  return state.finals.slice().sort(function (a, b) { return (a.date || '') < (b.date || '') ? -1 : 1; })
+    .filter(function (f) { return f.date && f.date >= t; })[0] || null;
+}
+function stamp(d) {
+  d = d || new Date();
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+function fmtClock(ms) {
+  var s = Math.max(0, Math.round(ms / 1000));
+  return Math.floor(s / 60) + ':' + pad2(s % 60);
+}
+
+/* ---- session runner ---- */
+
+function startSession(id) {
+  var x = taskById(id);
+  if (!x) return;
+  state.session = {
+    task: x.id, title: x.title, next: x.next || '',
+    planned: Number(x.est || 0),
+    reward: state.reward || 'coffee or a short walk',
+    started: Date.now(), round: 1
+  };
+  x.touched = todayISO();
+  save(); render();
+  toast('Started. First checkpoint in ' + CHECK_MIN + ' minutes.');
+}
+function sessionLeftMs() {
+  var s = state.session;
+  if (!s) return null;
+  return s.started + (s.round || 1) * CHECK_MIN * 60000 - Date.now();
+}
+function sessionBar() {
+  var s = state.session;
+  if (!s) return '';
+  var left = sessionLeftMs();
+  var late = left <= 0;
+  return '<div class="card card-pad sess">' +
+    '<div class="spread" style="align-items:center;gap:10px;flex-wrap:wrap">' +
+      '<div style="min-width:0">' +
+        '<div class="tiny muted">Session \u00b7 ' + (late ? 'checkpoint reached' : 'first checkpoint') + '</div>' +
+        '<div style="font-weight:600;font-size:14px">' + esc(s.title) + '</div>' +
+        (s.next ? '<div class="tiny muted">' + esc(s.next) + '</div>' : '') +
+      '</div>' +
+      '<div class="row" style="gap:6px;align-items:center">' +
+        '<span class="pill small" id="sessClock">' + (late ? 'checkpoint' : fmtClock(left)) + '</span>' +
+        (late ? '<button class="pill small primary" data-action="sess-more">Another ' + CHECK_MIN + ' min</button>' : '') +
+        '<button class="pill small primary" data-action="sess-done">Finish</button>' +
+        '<button class="pill small" data-action="sess-stop">Stop</button>' +
+      '</div>' +
+    '</div></div>';
+}
+function endSession(outcome) {
+  var s = state.session;
+  if (!s) return;
+  var mins = Math.max(1, Math.round((Date.now() - s.started) / 60000));
+  state.sessions.push({
+    id: uid('se'), task: s.task, title: s.title, planned: Number(s.planned || mins),
+    reward: s.reward, started: stamp(new Date(s.started)), ended: stamp(new Date()),
+    outcome: outcome, note: (s.round || 1) > 1 ? s.round + ' rounds' : ''
+  });
+  if (state.sessions.length > 500) state.sessions = state.sessions.slice(-500);
+  state.session = null;
+  save(); render();
+  toast(outcome === 'done' ? mins + ' min logged. Reward: ' + (s.reward || 'coffee') : 'Stopped after ' + mins + ' min');
+}
+setInterval(function () {
+  if (!state || !state.session) return;
+  var el = document.getElementById('sessClock');
+  if (!el) return;
+  var left = sessionLeftMs();
+  if (left > 0) el.textContent = fmtClock(left);
+  else if (el.textContent !== 'checkpoint') render();
+}, 1000);
+
+ACTIONS['start-session'] = function (el) { startSession(el.dataset.id); };
+ACTIONS['sess-done'] = function () { endSession('done'); };
+ACTIONS['sess-stop'] = function () { endSession('stopped'); };
+ACTIONS['sess-more'] = function () { state.session.round = (state.session.round || 1) + 1; save(); render(); };
+ACTIONS['commit'] = function (el) {
+  if (committedToday().length >= 3) { toast('Today already has three.'); return; }
+  var x = taskById(el.dataset.id);
+  if (!x) return;
+  commitTask(x); save(); render(); toast('Committed for today');
+};
+ACTIONS['uncommit'] = function (el) {
+  var x = taskById(el.dataset.id);
+  if (!x) return;
+  x.commit = ''; x.focus = 0; save(); render();
+};
+ACTIONS['open-task'] = function (el) { ui.task = el.dataset.id; setView('task'); };
+
+/* ---- task detail ---- */
+
+function render_task() {
+  var x = taskById(ui.task);
+  if (!x) {
+    return '<div class="card card-pad"><div class="empty">That task is gone.</div>' +
+      '<button class="pill small" data-action="nav" data-view="tasks">Back to tasks</button></div>';
+  }
+  var running = state.session && state.session.task === x.id;
+  var mine = state.sessions.filter(function (s) { return s.task === x.id; }).slice(-6).reverse();
+  var log = mine.map(function (s) {
+    return '<div class="task-line"><span class="tiny muted" style="flex:0 0 118px">' + esc(String(s.started).slice(5, 16)) + '</span>' +
+      '<span class="title">' + esc(s.outcome || 'done') + '</span>' +
+      '<span class="tag">' + esc(String(s.planned || '')) + ' min</span></div>';
+  }).join('') || '<p class="tiny muted">No sessions yet.</p>';
+  return '<div class="grid cols-2" style="align-items:start">' +
+    '<div class="card card-pad">' +
+      '<div class="spread" style="margin-bottom:12px"><h3 style="font-size:15px">' + esc(x.title) + '</h3>' +
+        '<button class="pill small" data-action="nav" data-view="tasks">Back</button></div>' +
+      '<form data-form="task-edit">' +
+        '<input type="hidden" name="id" value="' + esc(x.id) + '">' +
+        '<label class="tiny muted" for="edTitle">Title</label>' +
+        '<input class="field" id="edTitle" name="title" value="' + esc(x.title) + '">' +
+        '<label class="tiny muted" for="edNext" style="display:block;margin-top:12px">First physical step</label>' +
+        '<input class="field" id="edNext" name="next" value="' + esc(x.next || '') + '" placeholder="open the notebook to page 42">' +
+        '<p class="tiny muted" style="margin-top:6px">Small enough that starting is not a decision. Ten minutes or less.</p>' +
+        '<div class="row" style="gap:8px;margin-top:12px">' +
+          '<div style="flex:1"><label class="tiny muted" for="edEst">Estimate, minutes</label>' +
+            '<input class="field" id="edEst" name="est" type="number" min="0" step="5" value="' + Number(x.est || 0) + '"></div>' +
+          '<div style="flex:1"><label class="tiny muted" for="edDue">Due</label>' +
+            '<input class="field" id="edDue" name="due" type="date" value="' + esc(x.due || '') + '"></div>' +
+        '</div>' +
+        '<div class="row" style="gap:8px;margin-top:12px">' +
+          '<div style="flex:1"><label class="tiny muted" for="edArea">Area</label>' +
+            '<select class="field" id="edArea" name="area">' +
+            ['uni','work','personal'].map(function (a) { return '<option value="' + a + '"' + (x.area === a ? ' selected' : '') + '>' + a + '</option>'; }).join('') +
+            '</select></div>' +
+          '<div style="flex:1"><label class="tiny muted" for="edPri">Priority</label>' +
+            '<select class="field" id="edPri" name="priority">' +
+            ['high','med','low'].map(function (a) { return '<option value="' + a + '"' + (x.priority === a ? ' selected' : '') + '>' + a + '</option>'; }).join('') +
+            '</select></div>' +
+        '</div>' +
+        '<label class="tiny muted" for="edSteps" style="display:block;margin-top:12px">Break it down, one step per line</label>' +
+        '<textarea class="field" id="edSteps" name="steps" rows="5" placeholder="one step per line">' +
+          esc((x.steps || []).map(function (s) { return (s.done ? 'x ' : '') + s.t; }).join('\n')) + '</textarea>' +
+        '<div class="row" style="gap:6px;margin-top:14px;flex-wrap:wrap">' +
+          '<button class="pill primary" type="submit">Save</button>' +
+          (running ? '<span class="tag basil">running</span>'
+            : '<button class="pill" type="button" data-action="start-session" data-id="' + esc(x.id) + '">Start a session</button>') +
+          '<button class="pill" type="button" data-action="del-task" data-id="' + esc(x.id) + '">Delete</button>' +
+        '</div>' +
+      '</form>' +
+    '</div>' +
+    '<div class="stack">' +
+      '<div class="card card-pad"><h3 style="font-size:15px;margin-bottom:10px">Sessions</h3>' + log + '</div>' +
+      '<div class="card card-pad"><h3 style="font-size:15px;margin-bottom:6px">Where it sits</h3>' +
+        '<p class="tiny muted">' + (x.commit === todayISO() ? 'Committed for today.' : 'Not committed for today.') +
+        ' Estimate ' + (x.est ? fmtMin(x.est) : 'not set') + '. Due ' + (x.due ? esc(fmtShort(x.due)) : 'no date') + '.</p>' +
+        '<p class="tiny muted" style="margin-top:8px">Moved ' + Number(x.moved || 0) + ' time' + (Number(x.moved || 0) === 1 ? '' : 's') + '.</p>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+FORMS['task-edit'] = function (f) {
+  var d = new FormData(f);
+  var x = taskById(String(d.get('id') || ''));
+  if (!x) return;
+  var steps = String(d.get('steps') || '').split('\n').map(function (line) {
+    line = line.trim();
+    if (!line) return null;
+    var done = /^x\s+/i.test(line);
+    return { t: done ? line.replace(/^x\s+/i, '').trim() : line, done: done };
+  }).filter(Boolean);
+  x.title = String(d.get('title') || x.title).trim() || x.title;
+  x.next = String(d.get('next') || '').trim();
+  x.est = Number(d.get('est') || 0);
+  x.due = String(d.get('due') || '');
+  x.area = String(d.get('area') || x.area);
+  x.priority = String(d.get('priority') || x.priority);
+  x.steps = steps;
+  x.touched = todayISO();
+  save(); render(); toast('Saved');
+};
+
+/* ---- finals ---- */
+
+function render_finals() {
+  var t = todayISO();
+  var list = state.finals.slice().sort(function (a, b) { return (a.date || '') < (b.date || '') ? -1 : 1; });
+  if (!list.length) return '<div class="card card-pad"><div class="empty">No papers in the Finals tab yet.</div></div>';
+  var cards = list.map(function (f) {
+    var days = f.date ? diffDays(f.date, t) : null;
+    var topics = f.topics || [];
+    var done = topics.filter(function (x) { return x.done; }).length;
+    var pct = topics.length ? Math.round(done / topics.length * 100) : 0;
+    var label = days === null ? 'no date' : days < 0 ? 'done' : days === 0 ? 'today' : days === 1 ? 'tomorrow' : days + ' days';
+    var chips = topics.map(function (tp, i) {
+      return '<button class="pill small ' + (tp.done ? 'primary' : '') + '" data-action="toggle-topic" data-id="' + esc(f.id) + '" data-i="' + i + '">' +
+        (tp.done ? '\u2713 ' : '') + esc(tp.t) + '</button>';
+    }).join(' ');
+    return '<div class="card card-pad">' +
+      '<div class="spread" style="align-items:flex-start">' +
+        '<div><h3 style="font-size:15px">' + esc(f.subject) + '</h3>' +
+          '<p class="tiny muted">' + (f.date ? esc(fmtDay(f.date)) : 'no date') +
+          (f.start ? ' \u00b7 ' + esc(f.start) + (f.end ? '\u2013' + esc(f.end) : '') : '') +
+          (f.room ? ' \u00b7 ' + esc(f.room) : '') + '</p></div>' +
+        '<div style="text-align:right"><div style="font-size:20px;font-weight:600">' + esc(label) + '</div></div>' +
+      '</div>' +
+      (f.mark ? '<p style="margin-top:10px"><span class="tag">' + esc(f.mark) + '</span></p>' : '') +
+      (f.note ? '<p class="tiny muted" style="margin-top:6px">' + esc(f.note) + '</p>' : '') +
+      '<div class="spread" style="margin-top:12px"><span class="tiny muted">' + done + ' of ' + topics.length + ' topics</span>' +
+        '<span class="tiny muted">' + pct + '%</span></div>' +
+      '<div class="bar basil" style="margin-top:6px"><span style="width:' + pct + '%"></span></div>' +
+      '<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:12px">' + chips + '</div>' +
+      '</div>';
+  }).join('');
+  return '<div class="grid cols-2" style="align-items:start">' + cards + '</div>';
+}
+
+ACTIONS['toggle-topic'] = function (el) {
+  var f = state.finals.filter(function (x) { return x.id === el.dataset.id; })[0];
+  if (!f || !f.topics) return;
+  var i = Number(el.dataset.i);
+  if (!f.topics[i]) return;
+  f.topics[i].done = !f.topics[i].done;
+  save(); render();
+};
+
+/* ---- sunday review ---- */
+
+function render_review() {
+  var t = todayISO();
+  var open = openTasks();
+  var stale = open.filter(function (x) { return x.touched && diffDays(t, x.touched) >= 14; });
+  var overdue = open.filter(function (x) { return x.due && x.due < t; });
+  var week = open.filter(function (x) { return x.due && x.due >= t && diffDays(x.due, t) <= 7; });
+  var need = [], seen = {};
+  [overdue, stale, week].forEach(function (list) {
+    list.forEach(function (x) { if (!seen[x.id]) { seen[x.id] = 1; need.push(x); } });
+  });
+  var spent = weekSpendNow();
+  var budget = Number(state.finances.weeklyBudget || state.weeklyBudget || 0);
+  var intl = state.intl.filter(function (p) { return String(p.stage || '').toLowerCase() !== 'done'; })[0];
+  var committed = committedToday();
+
+  var rows = need.map(function (x) {
+    var why = [];
+    if (x.due && x.due < t) why.push('overdue ' + Math.abs(diffDays(t, x.due)) + 'd');
+    if (x.touched && diffDays(t, x.touched) >= 14) why.push('quiet ' + diffDays(t, x.touched) + 'd');
+    if (x.due && x.due >= t) why.push('due ' + fmtShort(x.due));
+    return '<div class="task-line two">' +
+      '<div style="min-width:0;flex:1">' +
+        '<button class="linklike" data-action="open-task" data-id="' + esc(x.id) + '">' + esc(x.title) + '</button>' +
+        '<div class="tiny muted">' + esc(why.join(' \u00b7 ')) + (x.next ? ' \u00b7 ' + esc(x.next) : '') + '</div>' +
+      '</div>' +
+      '<button class="pill small" data-action="rev-do" data-id="' + esc(x.id) + '">Do</button>' +
+      '<button class="pill small" data-action="rev-push" data-id="' + esc(x.id) + '">Push a week</button>' +
+      '<button class="pill small" data-action="rev-kill" data-id="' + esc(x.id) + '">Kill</button>' +
+      '</div>';
+  }).join('') || '<div class="empty">Nothing needs a decision. Rare and good.</div>';
+
+  var checks = [
+    [overdue.length + ' overdue', overdue.length === 0],
+    [stale.length + ' quiet for two weeks', stale.length === 0],
+    [week.length + ' due in the next seven days', week.length === 0],
+    ['Today has ' + committed.length + ' of 3 committed', committed.length === 3],
+    [budget ? Math.round(spent) + ' of ' + budget + ' ' + state.currency + ' spent this week' : 'No weekly budget set', budget ? spent <= budget : false],
+    [intl ? 'INTL next step: ' + (intl.title || '') : 'INTL has nothing open', !!intl]
+  ].map(function (c) {
+    return '<div class="task-line"><span class="check ' + (c[1] ? 'on' : '') + '" style="pointer-events:none"></span>' +
+      '<span class="title">' + esc(c[0]) + '</span></div>';
+  }).join('');
+
+  return '<div class="grid cols-2" style="align-items:start">' +
+    '<div class="card card-pad">' +
+      '<div class="spread" style="margin-bottom:4px"><h3 style="font-size:15px">Decide, do not browse</h3>' +
+        '<span class="tiny muted">' + (state.lastReview ? 'last ' + esc(fmtShort(state.lastReview)) : 'never') + '</span></div>' +
+      '<p class="tiny muted" style="margin-bottom:12px">Every open item that needs a call: commit it to today, push it a week, or kill it.</p>' +
+      rows +
+    '</div>' +
+    '<div class="stack">' +
+      '<div class="card card-pad"><h3 style="font-size:15px;margin-bottom:10px">The week, checked</h3>' + checks + '</div>' +
+      '<div class="card card-pad"><div class="spread"><div><div class="small">Finished?</div>' +
+        '<div class="tiny muted">' + open.length + ' open left after this</div></div>' +
+        '<button class="pill primary" data-action="review-done">Mark reviewed</button></div></div>' +
+    '</div>' +
+  '</div>';
+}
+
+ACTIONS['rev-do'] = function (el) {
+  var x = taskById(el.dataset.id);
+  if (!x) return;
+  if (committedToday().length >= 3) { toast('Today already has three. Push or finish one first.'); return; }
+  commitTask(x); save(); render(); toast('Committed for today');
+};
+ACTIONS['rev-push'] = function (el) {
+  var x = taskById(el.dataset.id);
+  if (!x) return;
+  var t = todayISO();
+  x.due = addDays(x.due && x.due >= t ? x.due : t, 7);
+  x.moved = Number(x.moved || 0) + 1;
+  x.touched = t;
+  save(); render(); toast('Pushed to ' + fmtShort(x.due));
+};
+ACTIONS['rev-kill'] = function (el) {
+  if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'Sure?'; return; }
+  state.tasks = state.tasks.filter(function (x) { return x.id !== el.dataset.id; });
+  save(); render(); toast('Dropped');
+};
+ACTIONS['review-done'] = function () {
+  state.lastReview = todayISO();
+  save(); render(); toast('Review logged');
 };
