@@ -3711,8 +3711,18 @@ function sheetPoll() {
 }
 setInterval(sheetPoll, SHEET_EVERY_MS);
 
-document.addEventListener('visibilitychange', function () {
-  if (document.hidden || !state || !SHEET_ID) return;
+/* coming back to the page is the moment he looks at it, so it is the moment to
+   re-read. A phone that was asleep has been showing him whatever it last read. */
+var SHEET_STALE_MS = 2 * 60 * 1000;
+
+function sheetMaybeRefresh() {
+  if (!state || !SHEET_ID || document.hidden) return;
   var at = sheetState && sheetState.at ? new Date(sheetState.at).getTime() : 0;
-  if (Date.now() - at > SHEET_EVERY_MS) loadSheet();
+  if (Date.now() - at > SHEET_STALE_MS) loadSheet();
+}
+
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden) sheetMaybeRefresh();
 });
+window.addEventListener('focus', sheetMaybeRefresh);
+window.addEventListener('pageshow', sheetMaybeRefresh);
