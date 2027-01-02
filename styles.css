@@ -1926,7 +1926,7 @@ body::before {
   -webkit-mask-image: radial-gradient(120% 100% at 50% 0%, #000 20%, transparent 78%);
   mask-image: radial-gradient(120% 100% at 50% 0%, #000 20%, transparent 78%);
 }
-.shell, .tabbar, .core, .wheel { position: relative; z-index: 1; }
+.shell, .core, .wheel { position: relative; z-index: 1; }
 
 /* ---------- topbar: brand on the left, instruments on the right ---------- */
 
@@ -2231,4 +2231,22 @@ body::before {
   .tabbar button.more span { font-size: 10px; }
   .focus-hero { padding: 18px 14px; }
   .focus-controls .pill.big { flex: 1 1 auto; }
+}
+
+/* ---------- phones: keep the header on one line ----------
+   at 390 the brand name, the next-event line and the sheet line were eating the
+   row: the view title overflowed its box into the clock and + New wrapped. the
+   title keeps its room, everything secondary steps aside. */
+@media (max-width: 560px) {
+  .topbar { gap: 8px; padding: 10px 12px; flex-wrap: nowrap; }
+  .topbar .brand-name { display: none; }
+  .topbar .title-wrap { flex: 1 1 auto; min-width: 0; }
+  .topbar .title-wrap h1 { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar .title-wrap p { display: none; }
+  .topbar .hud { min-width: 0; }
+  .topbar .hud-next, .topbar .hud-focus, .topbar .hud-sheet { display: none; }
+  .topbar .hud-clock { font-size: 12px; }
+  .topbar .top-actions { gap: 6px; }
+  .topbar .top-actions .pill { white-space: nowrap; padding: 7px 11px; font-size: 12.5px; }
+  .topbar .icon-btn { width: 38px; height: 38px; }
 }
