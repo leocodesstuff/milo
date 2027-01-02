@@ -272,6 +272,8 @@ function save() {
   queueChanges();
   writeStore();
   scheduleFlush();
+  /* the strip must never say "all saved" while something is still queued */
+  updateSheetStatus();
 }
 
 /* ---------- rendering ---------- */
@@ -1268,6 +1270,7 @@ function flushOutbox() {
           state.pushed[c.area][c.id] = c.values;
         }
       });
+      state.flushTries = 0;
       writeStore();
       flushing = false;
       updateSheetStatus();
@@ -1275,6 +1278,13 @@ function flushOutbox() {
     })
     .catch(function () {
       flushing = false;
+      /* a write that did not land keeps trying by itself: the script can be
+         busy holding its lock, or the phone can be half online. */
+      state.flushTries = Number(state.flushTries || 0) + 1;
+      var wait = Math.min(60000, 2000 * Math.pow(2, Math.min(state.flushTries - 1, 5)));
+      clearTimeout(flushRetryTimer);
+      flushRetryTimer = setTimeout(flushOutbox, wait);
+      writeStore();
       updateSheetStatus();
     });
 }
@@ -1293,6 +1303,7 @@ window.addEventListener('online', function () {
 });
 
 var flushTimer = null;
+var flushRetryTimer = null;
 
 function scheduleFlush() {
   if (!state.scriptUrl) return;
@@ -1301,7 +1312,7 @@ function scheduleFlush() {
 }
 
 function updateSheetStatus() {
-  var base = sheetState.ok
+  var base = (sheetState && sheetState.ok)
     ? 'Sheet: ' + sheetState.tabs + ' tabs \u00b7 ' + sheetClock() +
       (sheetState.missing ? ' \u00b7 ' + sheetState.missing.split(',').length + ' missing' : '')
     : 'Sheet: not reachable \u00b7 this device only';
